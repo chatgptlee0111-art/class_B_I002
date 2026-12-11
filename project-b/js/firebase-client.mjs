@@ -1,0 +1,341 @@
+import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs';
+
+const collectionNames = ['semesters', 'courses', 'classSessions', 'items', 'messages', 'imports', 'emailRules', 'fileRules'];
+const timestampFields = {
+  semesters: [], courses: [], classSessions: ['deletedAt'],
+  items: ['dueAt', 'endAt', 'completedAt', 'deletedAt'],
+  messages: ['publishedAt', 'readAt', 'deletedAt'], emailRules: [], fileRules: []
+};
+const emptyDatabase = () => ({
+  semesters: [], courses: [], classSessions: [], items: [], messages: [], imports: [], emailRules: [], fileRules: [],
+  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
+});
+const asIso = value => value?.toDate ? value.toDate().toISOString() : value instanceof Date ? value.toISOString() : value;
+const pathFor = (uid, name, key) => name === 'preferences' ? ['users', uid, 'settings', 'preferences'] : name === 'profile' ? ['users', uid] : ['users', uid, name, key];
+const errorText = error => {
+  const code = error?.code || '';
+  if (code === 'auth/unauthorized-domain') return '此網站網域尚未加入 Firebase Authentication 授權網域。';
+  if (code === 'auth/operation-not-allowed') return 'Firebase 尚未啟用 Google 登入提供者。';
+  if (code === 'auth/popup-blocked') return '瀏覽器封鎖登入視窗，請允許彈出視窗後重試。';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '登入已取消，資料尚未變更。';
+  if (code === 'auth/network-request-failed' || code === 'unavailable') return '網路連線中斷，請恢復連線後重試。';
+  if (code === 'permission-denied') return 'Firestore 權限規則尚未部署或拒絕此操作。';
+  if (code === 'failed-precondition') return 'Firestore 設定尚未完成，請檢查資料庫是否已建立。';
+  return error?.message || 'Firebase 操作失敗，請稍後重試。';
+};
+const mapError = error => error instanceof AppError ? error : new AppError(error?.code || 'FIREBASE_ERROR', errorText(error));
+
+function modelFromSnapshot(name, snapshot) {
+  const value = snapshot.data();
+  for (const key of timestampFields[name] || []) value[key] = asIso(value[key]) || null;
+  value.id = snapshot.id;
+  value.createdAt = asIso(value.createdAt);
+  value.updatedAt = asIso(value.updatedAt);
+  return value;
+}
+
+function toFirestore(name, value, old) {
+  const result = { ...value, schemaVersion: 1, revision: (old?.revision || 0) + 1, createdAt: old?.createdAt ? new Date(old.createdAt) : serverTimestamp(), updatedAt: serverTimestamp() };
+  delete result.id;
+  for (const key of timestampFields[name] || []) if (typeof result[key] === 'string') result[key] = new Date(result[key]);
+  return result;
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+  if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
+  return JSON.stringify(value);
+}
+
+export class FirebaseRepository {
+  constructor(auth, firestore) {
+    this.auth = auth;
+    this.firestore = firestore;
+    this.cache = null;
+    this.cacheUid = null;
+    this.profileUid = null;
+    this.offline = !navigator.onLine;
+  }
+
+  context() {
+    const user = this.auth.currentUser;
+    if (!user) fail('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
+    if (!navigator.onLine) fail('OFFLINE', '目前離線，請恢復連線後重試。');
+    return user;
+  }
+
+  reference(name, key, uid = this.context().uid) {
+    return doc(this.firestore, ...pathFor(uid, name, key));
+  }
+
+  async ensureProfile(user) {
+    if (this.profileUid === user.uid) return;
+    const ref = this.reference('profile', undefined, user.uid);
+    await runTransaction(this.firestore, async transaction => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) {
+        const displayName = String(user.displayName || '同學').trim().slice(0, 80) || '同學';
+        transaction.set(ref, { displayName, timezone: 'Asia/Taipei', schemaVersion: 1, revision: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      }
+    });
+    this.profileUid = user.uid;
+  }
+
+  async load() {
+    const user = this.context();
+    if (this.cacheUid !== user.uid) {
+      this.cache = null;
+      this.cacheUid = user.uid;
+      this.profileUid = null;
+    }
+    try {
+      await this.ensureProfile(user);
+      const groups = await Promise.all(collectionNames.filter(name => name !== 'imports').map(async name => {
+        const snapshot = await getDocsFromServer(collection(this.firestore, 'users', user.uid, name));
+        return [name, snapshot.docs.map(item => modelFromSnapshot(name, item))];
+      }));
+      const receipts = await getDocsFromServer(collection(this.firestore, 'users', user.uid, 'imports'));
+      const preferences = await getDocFromServer(this.reference('preferences', undefined, user.uid));
+      const result = emptyDatabase();
+      for (const [name, values] of groups) result[name] = values;
+      result.imports = receipts.docs.map(item => ({ ...item.data(), id: item.id }));
+      result.imports.forEach(item => { item.createdAt = asIso(item.createdAt); });
+      if (preferences.exists()) result.preferences = { ...modelFromSnapshot('preferences', preferences), id: 'preferences' };
+      this.cache = clone(result);
+      return clone(result);
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  read() {
+    return clone(this.cache || emptyDatabase());
+  }
+
+  key(uid) {
+    return 'project-b.mock.v1.' + uid;
+  }
+
+  clear() {
+    this.cache = null;
+    this.cacheUid = null;
+    this.profileUid = null;
+  }
+
+  async save(name, input, expectedRevision) {
+    if (!collectionNames.includes(name) || name === 'imports') fail('VALIDATION_ERROR', '不支援的資料集合。');
+    const user = this.context();
+    try {
+      const database = await this.load();
+      const old = database[name].find(item => item.id === input.id);
+      if (old && old.revision !== expectedRevision) fail('CONFLICT', '資料已在其他裝置更新。請重新載入後比較。');
+      if (old && (old.status === 'deleted' || old.deletedAt)) fail('CONFLICT', '資料已刪除，不能重新啟用。');
+      const value = validate(name, clone(input), database);
+      if (old && ['courses', 'classSessions', 'items', 'messages'].includes(name) && old.semesterId !== value.semesterId) fail('VALIDATION_ERROR', '既有資料不能跨學期搬動。');
+      if (old && name === 'items') for (const key of ['source', 'createdVia', 'sourceMessageId', 'importId', 'evidenceText']) value[key] = old[key];
+      if (old && name === 'messages') for (const key of ['source', 'createdVia', 'importId']) value[key] = old[key];
+      value.id ||= id();
+      const ref = this.reference(name, value.id, user.uid);
+      const saved = await runTransaction(this.firestore, async transaction => {
+        const snapshot = await transaction.get(ref);
+        const current = snapshot.exists() ? modelFromSnapshot(name, snapshot) : null;
+        if (current && expectedRevision === undefined) {
+          const candidate = { ...value };
+          const present = { ...current };
+          for (const key of ['id', 'createdAt', 'updatedAt', 'revision', 'schemaVersion']) {
+            delete candidate[key];
+            delete present[key];
+          }
+          if (stable(candidate) === stable(present)) return current;
+          fail('CONFLICT', '保存結果不明，請重新載入確認後再編輯。');
+        }
+        if ((current?.revision || 0) !== (expectedRevision || 0)) fail('CONFLICT', '資料已在其他裝置更新。請重新載入後比較。');
+        if (current && (current.status === 'deleted' || current.deletedAt)) fail('CONFLICT', '資料已刪除，不能重新啟用。');
+        const record = { ...value, revision: (current?.revision || 0) + 1, schemaVersion: 1 };
+        transaction.set(ref, toFirestore(name, record, current));
+        return { ...record, createdAt: current?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      });
+      return { ...saved, id: value.id };
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async action(name, key, action, revision) {
+    const database = this.cache || await this.load();
+    const row = database[name]?.find(item => item.id === key);
+    if (!row) fail('NOT_FOUND', '資料不存在。');
+    const value = clone(row);
+    if (action === 'archive') value.archived = !value.archived;
+    if (action === 'toggle') value.enabled = !value.enabled;
+    if (action === 'complete') {
+      value.status = value.status === 'completed' ? 'open' : 'completed';
+      value.completedAt = value.status === 'completed' ? new Date().toISOString() : null;
+    }
+    if (action === 'delete') {
+      if (name === 'items') value.status = 'deleted';
+      value.deletedAt = new Date().toISOString();
+    }
+    if (action === 'read') value.readAt = value.readAt ? null : new Date().toISOString();
+    return this.save(name, value, revision);
+  }
+
+  async preferences(input, expectedRevision) {
+    const user = this.context();
+    try {
+      const database = await this.load();
+      if (database.preferences.revision !== expectedRevision) fail('CONFLICT', '設定已在其他裝置更新，請重新載入。');
+      if (input.activeSemesterId && !database.semesters.some(item => item.id === input.activeSemesterId && !item.archived)) fail('VALIDATION_ERROR', '請選擇未封存學期。');
+      const ref = this.reference('preferences', undefined, user.uid);
+      return await runTransaction(this.firestore, async transaction => {
+        const snapshot = await transaction.get(ref);
+        const current = snapshot.exists() ? modelFromSnapshot('preferences', snapshot) : null;
+        if ((current?.revision || 0) !== expectedRevision) fail('CONFLICT', '設定已在其他裝置更新，請重新載入。');
+        const record = {
+          ...(current || database.preferences),
+          activeSemesterId: input.activeSemesterId || null,
+          remindersEnabled: !!input.remindersEnabled,
+          reminderOffsetsMinutes: [1440, 120],
+          summaryTime: '09:00',
+          timezone: 'Asia/Taipei',
+          revision: expectedRevision + 1,
+          schemaVersion: 1
+        };
+        transaction.set(ref, {
+          activeSemesterId: record.activeSemesterId,
+          remindersEnabled: record.remindersEnabled,
+          reminderOffsetsMinutes: record.reminderOffsetsMinutes,
+          summaryTime: record.summaryTime,
+          timezone: record.timezone,
+          schemaVersion: 1,
+          revision: record.revision,
+          createdAt: current?.createdAt ? new Date(current.createdAt) : serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        return { ...record, id: 'preferences', createdAt: asIso(current?.createdAt) || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      });
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async receipt(key) {
+    const user = this.context();
+    try {
+      const snapshot = await getDocFromServer(this.reference('imports', key, user.uid));
+      return snapshot.exists() ? { ...snapshot.data(), id: snapshot.id, createdAt: asIso(snapshot.data().createdAt) } : null;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async confirmImport(draft) {
+    const user = this.context();
+    const expectedKey = await sourceKey(user.uid, draft.semesterId, draft.courseId, draft.raw);
+    if (!/^[a-f0-9]{64}$/.test(draft.key) || draft.key !== expectedKey) fail('VALIDATION_ERROR', '匯入識別與目前帳號不符。');
+    const database = await this.load();
+    const semester = database.semesters.find(item => item.id === draft.semesterId && !item.archived);
+    if (!semester) fail('VALIDATION_ERROR', '請選擇有效學期。');
+    const course = draft.courseId ? database.courses.find(item => item.id === draft.courseId && item.semesterId === draft.semesterId && !item.archived) : null;
+    if (draft.courseId && !course) fail('VALIDATION_ERROR', '請選擇有效且同學期的課程。');
+    const message = validate('messages', {
+      id: draft.key, semesterId: draft.semesterId, courseId: draft.courseId || null,
+      kind: draft.message.kind, title: draft.message.title, summary: draft.message.summary,
+      publishedAt: draft.publishedAt || null, readAt: null, deletedAt: null,
+      source: 'manual', createdVia: 'manual', sourceUrl: draft.sourceUrl, importId: draft.key
+    }, database);
+    const selected = draft.items.filter(item => item.selected);
+    if (selected.length > 20) fail('VALIDATION_ERROR', '一次最多採用 20 個候選。');
+    const rows = selected.map(item => {
+      if (!item.evidenceText || !draft.raw.normalize('NFKC').includes(item.evidenceText.normalize('NFKC'))) fail('VALIDATION_ERROR', '候選原文依據不在原文中，請修正或改用手動新增。');
+      return validate('items', {
+        ...item, id: draft.key + '_' + String(item.index).padStart(2, '0'),
+        semesterId: draft.semesterId, status: 'open', completedAt: null, deletedAt: null,
+        source: 'manual', createdVia: 'manual', sourceUrl: draft.sourceUrl,
+        sourceMessageId: draft.key, importId: draft.key
+      }, database);
+    }).map(item => {
+      delete item.selected;
+      delete item.index;
+      delete item.warning;
+      delete item.needsReview;
+      item.revision = 1;
+      item.schemaVersion = 1;
+      return item;
+    });
+    const receiptRef = this.reference('imports', draft.key, user.uid);
+    const semesterRef = this.reference('semesters', draft.semesterId, user.uid);
+    const courseRef = draft.courseId ? this.reference('courses', draft.courseId, user.uid) : null;
+    const messageRef = this.reference('messages', draft.key, user.uid);
+    try {
+      return await runTransaction(this.firestore, async transaction => {
+        const existingReceipt = await transaction.get(receiptRef);
+        if (existingReceipt.exists()) return { ...existingReceipt.data(), id: existingReceipt.id, createdAt: asIso(existingReceipt.data().createdAt) };
+        const semesterSnapshot = await transaction.get(semesterRef);
+        const courseSnapshot = courseRef ? await transaction.get(courseRef) : null;
+        if (!semesterSnapshot.exists() || semesterSnapshot.data().archived) fail('CONFLICT', '學期已不存在或封存，請重新載入。');
+        if (courseRef && (!courseSnapshot.exists() || courseSnapshot.data().semesterId !== draft.semesterId || courseSnapshot.data().archived)) fail('CONFLICT', '課程已變更，請重新載入。');
+        const createdAt = new Date().toISOString();
+        transaction.set(messageRef, toFirestore('messages', { ...message, id: draft.key }, null));
+        for (const item of rows) transaction.set(this.reference('items', item.id, user.uid), toFirestore('items', item, null));
+        const receipt = {
+          sourceKey: draft.key,
+          schemaVersion: 1,
+          createdAt: serverTimestamp(),
+          messageId: draft.key,
+          confirmedItemIds: rows.map(item => item.id),
+          aiUsed: false,
+          modelName: null
+        };
+        transaction.set(receiptRef, receipt);
+        return { ...receipt, id: draft.key, createdAt };
+      });
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+}
+
+export async function createFirebaseClient(config, onUser) {
+  if (!config?.apiKey || !config?.authDomain || !config?.projectId || !config?.appId) throw new AppError('FIREBASE_CONFIG', 'Firebase Web App 設定不完整。');
+  try {
+    const existing = getApps().find(item => item.name === 'project-b');
+    const app = existing || initializeApp(config, 'project-b');
+    const auth = getAuth(app);
+    const firestore = getFirestore(app);
+    await setPersistence(auth, browserLocalPersistence);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const repository = new FirebaseRepository(auth, firestore);
+    onAuthStateChanged(auth, user => onUser(user ? {
+      uid: user.uid,
+      name: String(user.displayName || '同學').trim().slice(0, 80) || '同學',
+      photoURL: user.photoURL || null,
+      email: user.email || null,
+      displayName: user.displayName || '同學',
+      demo: false
+    } : null));
+    return {
+      repository,
+      async signIn() {
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (error) {
+          if (error?.code === 'auth/popup-blocked') {
+            await signInWithRedirect(auth, provider);
+            return;
+          }
+          throw mapError(error);
+        }
+      },
+      async signOut() {
+        await firebaseSignOut(auth);
+      }
+    };
+  } catch (error) {
+    throw mapError(error);
+  }
+}

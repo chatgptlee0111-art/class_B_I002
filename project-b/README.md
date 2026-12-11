@@ -1,63 +1,61 @@
-# Project B 前端操作版
+# Project B 前端（Google 登入與 Firestore）
 
-依「Project B 最終系統規格書」2.1 開發，採 HTML、CSS 與 JavaScript ES Modules。此階段全部為本機模擬服務，不連接 Google、Firebase、Gemini、Gmail 或學校網站。
+依 Project B 最終系統規格書 2.1 開發，使用 HTML、CSS、原生 JavaScript ES Modules 與 Firebase。
 
-## 啟動
+## 登入與雲端資料
 
-已安裝 Node.js 的 Windows 電腦可雙擊本資料夾的 `啟動前端.cmd`，再於瀏覽器開啟 http://127.0.0.1:4173 。使用期間保留命令視窗，結束時按 Ctrl+C。
+- 正式帳號使用 Firebase Authentication Google Provider；個人資料以 Google UID 分區，儲存於 Cloud Firestore。
+- 使用 Firebase 專案 `projectb` 的 Web App，SDK 固定為 `13.4.0`。瀏覽器端 Firebase config 是公開識別設定，不包含服務帳戶私鑰或 OAuth secret。
+- Firestore 預設資料庫及規則檔位於本專案；資料路徑為 `users/{uid}/...`。規則只允許本人存取，並限制文件欄位、型別、長度和版本。
+- 前端雲端讀寫程式已接入；使用者已在 Firebase Console 啟用 Google Provider、建立 Firestore 並回報 Rules 已發布。Authorized domains、實際 Google 登入、雲端讀寫及跨裝置同步尚未驗收。不啟用離線持久化或背景排隊。離線時保留表單並提示重試；其他裝置登入後按「更新」重新讀取。
+- 未確認公告原文與 AI 草稿只留在目前頁面的記憶體。訪客示範使用獨立記憶體資料，重整後重設。
+- 原本模擬帳號的 localStorage 資料不會自動搬到 Firestore。首次使用 Google 帳號會看到雲端空白資料，可自行新增學期及課程。
+- 本階段仍未串接 eeclass、Gemini、Gmail、Google 日曆、推播或實際檔案搬移。
 
-亦可在本資料夾執行：
+## 本機啟動
+
+Windows 電腦已安裝 Node.js 時，執行 `node server.mjs`，再開啟 `http://localhost:4173`。請保留命令視窗，結束時按 Ctrl+C。
+
+Google 登入本機測試需 Firebase Authentication 已啟用 Google Provider，且 Firebase Console 的 Authorized domains 包含 `localhost`。正式 GitHub Pages 使用 `chatgptlee0111-art.github.io`，也必須列在 Authorized domains。
+
+## Firestore 規則
+
+Firebase Security Rules 設定在 `firestore.rules`，CLI 設定在 `firebase.json`。程式指向 `projectb` 專案的預設 Firestore database。使用者已確認 Google Provider 啟用、資料庫建立及 Rules 發布；edition、位置與 Authorized domains 尚未核實，實際登入及讀寫仍待驗收。
+
+部署規則與 GitHub Pages 網站發布是分開操作；部署規則會替換 Firebase 專案目前的規則。此檔保留舊 `/planners/{uid}` 規則，部署前仍需先在 Emulator 驗證。
 
 ```sh
-node server.mjs
+firebase emulators:exec --project projectb --only firestore "node --test tests/system.test.mjs"
+firebase deploy --only firestore:rules --project projectb
 ```
 
-不需要安裝套件。請透過 HTTP 開啟，不直接雙擊 index.html，因 ES Modules 及 SHA-256 需要正常的瀏覽器執行環境。預設僅監聽本機回送位址；此預覽不是手機遠端可連線的正式部署。
+Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authentication → Settings → Authorized domains 加入目前主機。若顯示 operation-not-allowed，請啟用 Google 登入提供者。
 
-## 操作流程
+## 操作功能
 
-1. 選模擬帳號 A 或 B；首次載入各自的虛構資料。訪客模式只使用記憶體，重整重設。
-2. 在設定維護學期與提醒；課表頁可新增課程與多個時段，編輯、封存及重新啟用。
-3. 在行事曆管理作業與考試，切換列表／月曆、課程與日期篩選、未排程與完成分類。可新增、編輯、完成、取消完成及軟刪除。
-4. 公告頁貼入虛構文字或載入範例，勾選同意後呼叫模擬分析。逐筆修正、取消勾選不要採用的候選，再確認保存；可只保存訊息，不建行程。
-5. 訊息頁管理摘要、已讀與來源網址；郵件分頁使用固定六封虛構信件。設定頁的個人郵件規則可即時測試 AND／OR 與完全網域匹配。
-6. 分類頁使用八個虛構檔名。修改課程、選取可分類項目，檢查待分類、多課命中與同名衝突。沒有實際搬移功能。
+1. 使用 Google 帳號登入；也可選訪客示範模式。Google 帳號資料存 Firestore，訪客資料不連雲端。
+2. 在設定維護學期與提醒；課表頁管理課程及每週時段。
+3. 在行事曆管理作業與考試，支援列表／月曆、篩選、完成及軟刪除。
+4. 公告頁貼入虛構文字或載入範例，使用模擬分析後逐筆核對，再確認保存。Firebase 只保存確認後的摘要和選取事項。
+5. 訊息頁管理公告摘要；郵件分頁使用六封固定虛構郵件，不呼叫 Gmail。
+6. 分類頁使用八個固定虛構檔名；只預覽分類結果，不搬移或上傳真實檔案。
 
-## 資料與隱私
+## 程式分工
 
-帳號 A／B 的已確認資料存於 localStorage 的 `project-b.mock.v1.student-a` 及 `project-b.mock.v1.student-b`。不同瀏覽器或裝置不會同步，重新開啟網頁需再次選擇模擬帳號。訪客不寫 localStorage。
-
-原文、匯入表單與未確認候選只留在記憶體，沒有 drafts 儲存集合；站內切頁需確認放棄，重整及關閉會遺失。瀏覽器離開提示屬盡力提供，不保證出現。確認時只寫摘要、所選事項、原文依據片段及防重收據。
-
-範例資料並非真實同學資料，請不要使用私人郵件、帳密或敏感原文測試。本機 UID 分區是模擬隔離，不能當作 Firebase 權限保護。確認匯入的 aiUsed=false、modelName=null；不將規則解析器冒充真實 Gemini。
-
-## 程式分工與後續替換
-
-| 檔案 | 責任 |
+| 檔案 | 用途 |
 | --- | --- |
-| index.html | 語意結構、主要容器、對話框與模組入口 |
-| styles.css | 響應式版面、元件、狀態及可及性樣式 |
-| js/app.mjs | 各頁面呈現、表單、導覽、事件與操作流程 |
-| js/domain.mjs | 純功能驗證、日期提醒、郵件與檔案分類、防重指紋 |
-| js/services.mjs | MockAuth、MockRepository、MockAI，集中資料讀寫與服務呼叫 |
-| js/fixtures.mjs | 虛構課程、訊息、郵件及檔名 |
-| tests/system.test.mjs | 可重複執行的業務與模擬服務測試 |
-| server.mjs | 無套件相依的本機靜態預覽伺服器 |
+| `index.html`、`styles.css` | 頁面骨架與響應式介面 |
+| `js/app.mjs` | 導覽、表單、畫面與操作流程 |
+| `js/domain.mjs` | 驗證、提醒、分類及防重指紋 |
+| `js/firebase-client.mjs` | Firebase Google 登入及 Firestore repository |
+| `js/firebase-config.mjs` | 公開 Firebase Web App 設定與鎖定 SDK 版本 |
+| `js/services.mjs`、`js/fixtures.mjs` | 訪客示範用模擬服務與虛構資料 |
+| `firestore.rules` | UID 隔離、欄位驗證及版本規則 |
+| `firebase.json`、`firestore.indexes.json` | Firebase CLI 與 Firestore 索引設定 |
+| `tests/system.test.mjs` | 本機模擬服務及業務規則測試 |
 
-後續以相同 load、save、action、preferences、receipt、confirmImport 介面替換資料層，並將 ISO 時間字串轉成 Firestore Timestamp。登入層須以真實 Firebase UID 及登入事件替換，AI 層須使用真正的結構驗證與供應商錯誤處理。不能把目前 localStorage 當成正式雲端保存。
+## 測試與發布
 
-資料保存使用 revision 檢查舊資料，匯入以確定性 ID、防重收據與單次本機快照寫入避免部分提交。本機模擬不等於 Firestore 跨裝置交易的隔離性與 Security Rules；正式串接後仍須重新完成相關驗收。
+執行 `node --check js/app.mjs`、`node --check js/firebase-client.mjs` 及 `node --test tests/system.test.mjs`。
 
-## 測試
-
-```sh
-node --test tests/system.test.mjs
-```
-
-功能驗證結果及未納入本階段的外部服務驗收，見 `測試紀錄.md`。未修改原規格、既有 PDF 或 UI 模擬圖；此資料夾可獨立作為靜態前端來源。
-
-## GitHub Pages 發布
-
-Project B 獨立放在 repository 的 `project-b/`，沿用 `10/30` 分支的 Pages 自動部署，不修改根目錄舊網站。正式入口：[Project B](https://chatgptlee0111-art.github.io/class_B_I002/project-b/)。[原始碼目錄](https://github.com/chatgptlee0111-art/class_B_I002/tree/10%2F30/project-b)包含前端、測試與 docs 下的規格及圖稿。服務仍為模擬版本，發布不會啟用 Google、Firebase 或真正 AI。
-
-後續每次修改需重新測試、同步此獨立目錄、提交並推送，等待該提交的 Pages 工作流程成功後核對正式檔案；其他專案路徑應維持不變。
+Project B 網站發佈於 GitHub Pages 的 `project-b/` 子目錄，不影響 repository 根目錄舊網站。正式入口：[Project B](https://chatgptlee0111-art.github.io/class_B_I002/project-b/)。網站發布後須確認該提交的 Pages 部署與正式檔案；Firestore 規則另行部署。

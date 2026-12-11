@@ -1,0 +1,344 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Preserve the existing application document path and its owner checks.
+    function hasCommon(data) {
+      return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt'])
+        && data.schemaVersion == 1 && data.revision is int && data.revision >= 1
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function isCreate(data) {
+      return hasCommon(data) && data.revision == 1
+        && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+    function isUpdate(data) {
+      return hasCommon(data) && data.revision == resource.data.revision + 1
+        && data.createdAt == resource.data.createdAt && data.updatedAt == request.time;
+    }
+    function stringAt(values, index, maxLength) {
+      return values.size() <= index
+        || (values[index] is string && values[index].size() > 0 && values[index].size() <= maxLength);
+    }
+    function validStringList10(values, minItems, maxLength) {
+      return values is list && values.size() >= minItems && values.size() <= 10
+        && values.toSet().size() == values.size()
+        && stringAt(values, 0, maxLength) && stringAt(values, 1, maxLength)
+        && stringAt(values, 2, maxLength) && stringAt(values, 3, maxLength)
+        && stringAt(values, 4, maxLength) && stringAt(values, 5, maxLength)
+        && stringAt(values, 6, maxLength) && stringAt(values, 7, maxLength)
+        && stringAt(values, 8, maxLength) && stringAt(values, 9, maxLength);
+    }
+    function validItemIds20(values) {
+      return values is list && values.size() <= 20 && values.toSet().size() == values.size()
+        && stringAt(values, 0, 68) && stringAt(values, 1, 68)
+        && stringAt(values, 2, 68) && stringAt(values, 3, 68)
+        && stringAt(values, 4, 68) && stringAt(values, 5, 68)
+        && stringAt(values, 6, 68) && stringAt(values, 7, 68)
+        && stringAt(values, 8, 68) && stringAt(values, 9, 68)
+        && stringAt(values, 10, 68) && stringAt(values, 11, 68)
+        && stringAt(values, 12, 68) && stringAt(values, 13, 68)
+        && stringAt(values, 14, 68) && stringAt(values, 15, 68)
+        && stringAt(values, 16, 68) && stringAt(values, 17, 68)
+        && stringAt(values, 18, 68) && stringAt(values, 19, 68);
+    }
+    function validTimestampOrNull(value) {
+      return value == null || value is timestamp;
+    }
+    function validUrlOrNull(value) {
+      return value == null || (value is string && value.size() <= 2048 && value.matches('^https?://.+'));
+    }
+    function semesterExists(uid, semesterId) {
+      let path = /databases/$(database)/documents/users/$(uid)/semesters/$(semesterId);
+      return existsAfter(path) && !getAfter(path).data.archived;
+    }
+    function courseMatches(uid, semesterId, courseId) {
+      return courseId == null || courseActive(uid, semesterId, courseId);
+    }
+    function courseActive(uid, semesterId, courseId) {
+      let path = /databases/$(database)/documents/users/$(uid)/courses/$(courseId);
+      return existsAfter(path)
+        && getAfter(path).data.semesterId == semesterId && !getAfter(path).data.archived;
+    }
+    function validProfile(data) {
+      return data.keys().hasAll(['displayName', 'timezone', 'schemaVersion', 'revision', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'timezone', 'schemaVersion', 'revision', 'createdAt', 'updatedAt'])
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 80
+        && data.timezone == 'Asia/Taipei' && data.schemaVersion == 1 && data.revision == 1
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function profileCreate(data) {
+      return validProfile(data) && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+    function validSemester(data) {
+      return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'name', 'startDate', 'endDate', 'archived'])
+        && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'name', 'startDate', 'endDate', 'archived'])
+        && hasCommon(data) && data.name is string && data.name.size() > 0 && data.name.size() <= 40
+        && data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.endDate is string && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.endDate >= data.startDate && data.archived is bool;
+    }
+    function validCourse(uid, data) {
+      return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'name', 'teacher', 'color', 'archived'])
+        && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'name', 'teacher', 'color', 'archived'])
+        && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.teacher is string && data.teacher.size() <= 60
+        && data.color is string && data.color.matches('^#[0-9A-Fa-f]{6}$') && data.archived is bool;
+    }
+
+    match /planners/{uid} {
+      function isLegacyOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validPlanner() {
+        let fields = request.resource.data;
+        return fields.keys().hasOnly(['revision', 'planner'])
+          && fields.revision is int && fields.planner is map
+          && fields.planner.items is list && fields.planner.timetable is list;
+      }
+      allow get: if isLegacyOwner();
+      allow create: if isLegacyOwner() && validPlanner() && request.resource.data.revision == 1;
+      allow update: if isLegacyOwner() && validPlanner()
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
+
+    match /users/{uid} {
+      // Each profile and child collection is private to the matching Firebase UID.
+      allow get: if owner(uid);
+      allow create: if owner(uid) && profileCreate(request.resource.data);
+      allow update, delete: if false;
+
+      match /semesters/{semesterId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validSemester(request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'startDate', 'endDate', 'archived', 'revision', 'updatedAt'])
+          && validSemester(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /courses/{courseId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validCourse(uid, request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.semesterId == resource.data.semesterId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'teacher', 'color', 'archived', 'revision', 'updatedAt'])
+          && validCourse(uid, request.resource.data);
+        allow delete: if false;
+      }
+
+      function validClassSession(data) {
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'weekday', 'startTime', 'endTime', 'room', 'notes', 'deletedAt'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'weekday', 'startTime', 'endTime', 'room', 'notes', 'deletedAt'])
+          && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
+          && data.courseId is string && courseMatches(uid, data.semesterId, data.courseId)
+          && data.weekday is int && data.weekday >= 1 && data.weekday <= 7
+          && data.startTime is string && data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+          && data.endTime is string && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+          && data.endTime > data.startTime
+          && data.room is string && data.room.size() <= 80
+          && data.notes is string && data.notes.size() <= 500
+          && validTimestampOrNull(data.deletedAt);
+      }
+
+      match /classSessions/{sessionId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validClassSession(request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.semesterId == resource.data.semesterId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'weekday', 'startTime', 'endTime', 'room', 'notes', 'deletedAt', 'revision', 'updatedAt'])
+          && validClassSession(request.resource.data);
+        allow delete: if false;
+      }
+
+      function sourceMessageExists(uid, sourceMessageId) {
+        let path = /databases/$(database)/documents/users/$(uid)/messages/$(sourceMessageId);
+        return existsAfter(path);
+      }
+
+      function importMatches(uid, docId, sourceMessageId, importId) {
+        let path = /databases/$(database)/documents/users/$(uid)/imports/$(importId);
+        return existsAfter(path) && getAfter(path).data.messageId == importId
+          && getAfter(path).data.confirmedItemIds.hasAny([docId])
+          && sourceMessageId == importId && docId.matches('^' + importId + '_[0-9]{2}$');
+      }
+
+      function sourceLinksValid(uid, docId, sourceMessageId, importId) {
+        return (sourceMessageId == null || sourceMessageExists(uid, sourceMessageId))
+          && (importId == null || importMatches(uid, docId, sourceMessageId, importId));
+      }
+
+      function validItem(uid, docId, data) {
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText'])
+          && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
+          && courseMatches(uid, data.semesterId, data.courseId)
+          && data.kind in ['assignment', 'exam']
+          && data.title is string && data.title.size() > 0 && data.title.size() <= 120
+          && data.notes is string && data.notes.size() <= 1000
+          && (data.date == null || (data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (data.dueTime == null || (data.dueTime is string && data.dueTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+          && (data.endTime == null || (data.endTime is string && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+          && validTimestampOrNull(data.dueAt) && validTimestampOrNull(data.endAt)
+          && ((data.dueTime == null && data.dueAt == null && data.endTime == null && data.endAt == null)
+            || (data.dueTime is string && data.dueAt is timestamp
+              && ((data.endTime == null && data.endAt == null)
+                || (data.kind == 'exam' && data.endTime is string && data.endAt is timestamp))))
+          && data.allDay is bool && data.allDay == (data.date != null && data.dueTime == null)
+          && data.timezone == 'Asia/Taipei'
+          && data.status in ['open', 'completed', 'deleted']
+          && validTimestampOrNull(data.completedAt) && validTimestampOrNull(data.deletedAt)
+          && ((data.status == 'completed' && data.completedAt is timestamp)
+            || (data.status == 'open' && data.completedAt == null)
+            || (data.status == 'deleted' && validTimestampOrNull(data.completedAt)))
+          && ((data.status == 'deleted' && data.deletedAt is timestamp)
+            || (data.status != 'deleted' && data.deletedAt == null))
+          && data.source == 'manual' && data.createdVia in ['manual', 'ai']
+          && validUrlOrNull(data.sourceUrl)
+          && (data.sourceMessageId == null || (data.sourceMessageId is string && data.sourceMessageId.size() <= 64))
+          && (data.importId == null || (data.importId is string && data.importId.size() == 64))
+          && data.evidenceText is string && data.evidenceText.size() <= 160
+          && sourceLinksValid(uid, docId, data.sourceMessageId, data.importId);
+      }
+
+      match /items/{itemId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validItem(uid, itemId, request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.semesterId == resource.data.semesterId
+          && request.resource.data.source == resource.data.source
+          && request.resource.data.createdVia == resource.data.createdVia
+          && request.resource.data.sourceMessageId == resource.data.sourceMessageId
+          && request.resource.data.importId == resource.data.importId
+          && request.resource.data.evidenceText == resource.data.evidenceText
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'sourceUrl', 'revision', 'updatedAt'])
+          && validItem(uid, itemId, request.resource.data);
+        allow delete: if false;
+      }
+
+      function importHasMessage(uid, messageId, importId) {
+        let path = /databases/$(database)/documents/users/$(uid)/imports/$(importId);
+        return existsAfter(path) && getAfter(path).data.messageId == messageId;
+      }
+
+      function importedMessageExists(uid, messageId) {
+        let path = /databases/$(database)/documents/users/$(uid)/messages/$(messageId);
+        return existsAfter(path);
+      }
+
+      function validMessage(uid, docId, data) {
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'summary', 'publishedAt', 'readAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'importId'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'summary', 'publishedAt', 'readAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'importId'])
+          && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
+          && courseMatches(uid, data.semesterId, data.courseId)
+          && data.kind in ['announcement', 'material']
+          && data.title is string && data.title.size() > 0 && data.title.size() <= 120
+          && data.summary is string && data.summary.size() <= 500
+          && validTimestampOrNull(data.publishedAt) && validTimestampOrNull(data.readAt) && validTimestampOrNull(data.deletedAt)
+          && data.source == 'manual' && data.createdVia in ['manual', 'ai']
+          && validUrlOrNull(data.sourceUrl)
+          && (data.importId == null || (data.importId is string && data.importId.size() == 64
+            && data.importId == docId && importHasMessage(uid, docId, data.importId)));
+      }
+
+      match /messages/{messageId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validMessage(uid, messageId, request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.semesterId == resource.data.semesterId
+          && request.resource.data.source == resource.data.source
+          && request.resource.data.createdVia == resource.data.createdVia
+          && request.resource.data.importId == resource.data.importId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'summary', 'publishedAt', 'readAt', 'deletedAt', 'sourceUrl', 'revision', 'updatedAt'])
+          && validMessage(uid, messageId, request.resource.data);
+        allow delete: if false;
+      }
+
+      function validImport(docId, data) {
+        return data.keys().hasAll(['sourceKey', 'schemaVersion', 'createdAt', 'messageId', 'confirmedItemIds', 'aiUsed', 'modelName'])
+          && data.keys().hasOnly(['sourceKey', 'schemaVersion', 'createdAt', 'messageId', 'confirmedItemIds', 'aiUsed', 'modelName'])
+          && docId.matches('^[0-9a-f]{64}$') && data.sourceKey == docId
+          && data.schemaVersion == 1 && data.createdAt == request.time
+          && data.messageId == docId && importedMessageExists(uid, data.messageId)
+          && validItemIds20(data.confirmedItemIds)
+          && data.aiUsed is bool
+          && (data.modelName == null || (data.modelName is string && data.modelName.size() <= 100))
+          && ((data.aiUsed && data.modelName is string && data.modelName.size() > 0) || (!data.aiUsed && data.modelName == null));
+      }
+
+      match /imports/{sourceKey} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && validImport(sourceKey, request.resource.data);
+        allow update, delete: if false;
+      }
+
+      function validPreferences(uid, data) {
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
+          && hasCommon(data)
+          && (data.activeSemesterId == null || (data.activeSemesterId is string && semesterExists(uid, data.activeSemesterId)))
+          && data.remindersEnabled is bool && data.reminderOffsetsMinutes == [1440, 120]
+          && data.summaryTime == '09:00' && data.timezone == 'Asia/Taipei';
+      }
+
+      match /settings/{settingId} {
+        allow get: if owner(uid) && settingId == 'preferences';
+        allow list: if false;
+        allow create: if owner(uid) && settingId == 'preferences' && isCreate(request.resource.data)
+          && validPreferences(uid, request.resource.data);
+        allow update: if owner(uid) && settingId == 'preferences' && isUpdate(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSemesterId', 'remindersEnabled', 'reminderOffsetsMinutes', 'summaryTime', 'timezone', 'revision', 'updatedAt'])
+          && validPreferences(uid, request.resource.data);
+        allow delete: if false;
+      }
+
+      function validEmailRule(data) {
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'sender', 'domain', 'subjectKeywords', 'enabled'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'sender', 'domain', 'subjectKeywords', 'enabled'])
+          && hasCommon(data)
+          && (data.sender == null || (data.sender is string && data.sender.size() <= 254 && data.sender.matches('^[^@ ]+@[^@ ]+\\.[^@ ]+$')))
+          && (data.domain == null || (data.domain is string && data.domain.size() <= 253 && data.domain.matches('^[a-z0-9-]+(\\.[a-z0-9-]+)+$')))
+          && validStringList10(data.subjectKeywords, 0, 30)
+          && (data.sender != null || data.domain != null || data.subjectKeywords.size() > 0)
+          && data.enabled is bool;
+      }
+
+      match /emailRules/{ruleId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validEmailRule(request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sender', 'domain', 'subjectKeywords', 'enabled', 'revision', 'updatedAt'])
+          && validEmailRule(request.resource.data);
+        allow delete: if false;
+      }
+
+      function validFileRule(uid, data) {
+        let coursePath = /databases/$(database)/documents/users/$(uid)/courses/$(data.courseId);
+        return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'courseId', 'keywords', 'enabled'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'courseId', 'keywords', 'enabled'])
+          && hasCommon(data) && data.courseId is string && existsAfter(coursePath)
+          && !getAfter(coursePath).data.archived
+          && semesterExists(uid, getAfter(coursePath).data.semesterId)
+          && validStringList10(data.keywords, 1, 30) && data.enabled is bool;
+      }
+
+      match /fileRules/{ruleId} {
+        allow get, list: if owner(uid);
+        allow create: if owner(uid) && isCreate(request.resource.data) && validFileRule(uid, request.resource.data);
+        allow update: if owner(uid) && isUpdate(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'keywords', 'enabled', 'revision', 'updatedAt'])
+          && validFileRule(uid, request.resource.data);
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      // Deny all paths that are not explicitly listed above.
+      allow read, write: if false;
+    }
+  }
+}
