@@ -1,6 +1,6 @@
 import {id,today,visible,reminder,evaluateEmailRules,previewClassification,sourceKey,clone} from './domain.mjs';
 import {MockAuth,MockRepository,MockAI} from './services.mjs';
-import {firebaseConfig} from './firebase-config.mjs';
+import {firebaseConfig} from './firebase-config.mjs?v=api-key-fix-20261211';
 import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs';
 const mockAuth=new MockAuth(),mockRepo=new MockRepository(mockAuth,localStorage),auth={user:null,generation:0,ready:true,mode:'firebase'},ai=new MockAI();
 let repo=mockRepo,firebaseClient=null,firebaseInitError='',firebaseRetryNeeded=false,firebaseBootPromise=null,firebaseBootGeneration=0;
