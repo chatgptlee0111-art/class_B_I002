@@ -5,7 +5,7 @@
 ## 登入與雲端資料
 
 - 正式帳號使用 Firebase Authentication Google Provider；個人資料以 Google UID 分區，儲存於 Cloud Firestore。
-- 使用 Firebase 專案 `projectb` 的 Web App，SDK 固定為 `13.4.0`。瀏覽器端 Firebase config 是公開識別設定，不包含服務帳戶私鑰或 OAuth secret。
+- 使用 Firebase 專案 `porjectb` 的 Web App，SDK 固定為 `13.4.0`。瀏覽器端 Firebase config 是公開識別設定，不包含服務帳戶私鑰或 OAuth secret。
 - Firestore 預設資料庫及規則檔位於本專案；資料路徑為 `users/{uid}/...`。規則只允許本人存取，並限制文件欄位、型別、長度和版本。
 - 前端雲端讀寫程式已接入；使用者已在 Firebase Console 啟用 Google Provider、建立 Firestore 並回報 Rules 已發布。Authorized domains、實際 Google 登入、雲端讀寫及跨裝置同步尚未驗收。不啟用離線持久化或背景排隊。離線時保留表單並提示重試；其他裝置登入後按「更新」重新讀取。
 - 未確認公告原文與 AI 草稿只留在目前頁面的記憶體。訪客示範使用獨立記憶體資料，重整後重設。
@@ -20,13 +20,13 @@ Google 登入本機測試需 Firebase Authentication 已啟用 Google Provider�
 
 ## Firestore 規則
 
-Firebase Security Rules 設定在 `firestore.rules`，CLI 設定在 `firebase.json`。程式指向 `projectb` 專案的預設 Firestore database。使用者已確認 Google Provider 啟用、資料庫建立及 Rules 發布；edition、位置與 Authorized domains 尚未核實，實際登入及讀寫仍待驗收。
+Firebase Security Rules 設定在 `firestore.rules`，CLI 設定在 `firebase.json`。程式指向 `porjectb` 專案的預設 Firestore database。使用者已確認 Google Provider 啟用、資料庫建立及 Rules 發布；edition、位置與 Authorized domains 尚未核實，實際登入及讀寫仍待驗收。
 
 部署規則與 GitHub Pages 網站發布是分開操作；部署規則會替換 Firebase 專案目前的規則。此檔保留舊 `/planners/{uid}` 規則，部署前仍需先在 Emulator 驗證。
 
 ```sh
-firebase emulators:exec --project projectb --only firestore "node --test tests/system.test.mjs"
-firebase deploy --only firestore:rules --project projectb
+firebase emulators:exec --project porjectb --only firestore "node --test tests/system.test.mjs"
+firebase deploy --only firestore:rules --project porjectb
 ```
 
 Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authentication → Settings → Authorized domains 加入目前主機。若顯示 operation-not-allowed，請啟用 Google 登入提供者。
