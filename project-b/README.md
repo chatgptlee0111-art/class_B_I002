@@ -42,11 +42,24 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 
 ## 程式分工
 
+### AI 學習助理（2026-12-13）
+
+登入或進入訪客示範後，點右下角「AI 學習助理」。今日安排與本週待辦直接查詢本機資料；輸入「新增明天下午三點「電子學作業」」、「把「電子學作業 04」改到12/18 18:30」或「刪除「電子學作業 04」」會產生可編輯草稿或刪除確認，確認後透過原 repository 儲存。重名事項先選目標；不支援的範圍不推測。課程時段仍在課表管理。
+
+一般問答使用與 20261030 專案相同的 Firebase AI Logic / Gemini 服務（`i002-1030`，模型 `gemini-3.5-flash-lite`），以獨立命名 Firebase App 初始化並啟用既有 App Check。這會共用原 AI 專案的服務設定與額度。Project B 登入及 Firestore 仍使用 `porjectb`；助理不初始化舊專案的登入或資料庫，也不讀取舊專案行程。前端僅含 Firebase Web 公開設定及 reCAPTCHA 公開網站金鑰。
+
+問答前需勾選傳送同意；課程與待辦預設不附上，另勾選才傳目前學期課名、最多 70 個時段及 100 筆事項摘要。備註、原始公告與郵件不會自動附上。聊天與未確認草稿只留在目前頁面記憶體，重新整理、清除對話或切換帳號後清空。額度、驗證、網路或逾時錯誤會保留輸入供重試。正式 AI 需在既有 App Check 允許的網站測試，請勿為本機測試停用保護。
+
+公告抽取、郵件和檔案分類維持原規格的模擬服務；本次新增的是問答與事項操作助理。
+
 | 檔案 | 用途 |
 | --- | --- |
 | `index.html`、`styles.css` | 頁面骨架與響應式介面 |
 | `js/app.mjs` | 導覽、表單、畫面與操作流程 |
 | `js/domain.mjs` | 驗證、提醒、分類及防重指紋 |
+| `assistant.css`、`js/assistant.mjs` | AI 對話介面、確認草稿及操作流程 |
+| `js/assistant-domain.mjs` | 日期指令解析、目標比對及摘要資料 |
+| `js/assistant-service.mjs` | 獨立初始化 Firebase AI Logic、模型及錯誤處理 |
 | `js/firebase-client.mjs` | Firebase Google 登入及 Firestore repository |
 | `js/firebase-config.mjs` | 公開 Firebase Web App 設定與鎖定 SDK 版本 |
 | `js/services.mjs`、`js/fixtures.mjs` | 訪客示範用模擬服務與虛構資料 |
@@ -56,6 +69,6 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 
 ## 測試與發布
 
-執行 `node --check js/app.mjs`、`node --check js/firebase-client.mjs` 及 `node --test tests/system.test.mjs`。
+執行 `node --check js/app.mjs`、`node --check js/firebase-client.mjs`、`node --check js/assistant.mjs` 及 `node --test tests/*.test.mjs`。
 
 Project B 網站發佈於 GitHub Pages 的 `project-b/` 子目錄，不影響 repository 根目錄舊網站。正式入口：[Project B](https://chatgptlee0111-art.github.io/class_B_I002/project-b/)。網站發布後須確認該提交的 Pages 部署與正式檔案；Firestore 規則另行部署。

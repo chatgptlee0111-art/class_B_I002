@@ -1,0 +1,31 @@
+.assistant-launcher{position:fixed;right:24px;bottom:24px;z-index:60;background:#176b61;color:#fff;border:0;border-radius:999px;padding:15px 22px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;box-shadow:0 8px 30px #174a4933;cursor:pointer}
+.assistant-launcher[hidden]{display:none}
+.study-assistant{position:fixed;inset:auto 20px 20px auto;margin:0;width:440px;max-width:calc(100vw - 24px);height:min(760px,calc(100dvh - 40px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #dbe7e3;border-radius:22px;background:#f7faf8;color:#253b36;box-shadow:0 20px 80px #133c3940;overflow:hidden}
+.study-assistant[open]{display:flex;flex-direction:column}
+.study-assistant::backdrop{background:#193d352b}
+.study-assistant *{box-sizing:border-box}
+.study-assistant button,.study-assistant input,.study-assistant textarea,.study-assistant select{font:inherit}
+.study-assistant button{cursor:pointer;border:1px solid #dce6e1;border-radius:9px;padding:8px 12px;background:#fff;color:#275c51}
+.study-assistant button:disabled{opacity:.55;cursor:wait}
+.study-assistant button:focus-visible,.study-assistant input:focus-visible,.study-assistant textarea:focus-visible,.study-assistant select:focus-visible{outline:3px solid #66ad9e;outline-offset:2px}
+.study-assistant .primary{background:#176b61;color:#fff;border-color:#176b61}
+.assistant-header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;background:#143f37;color:#fff;gap:12px;flex-shrink:0}
+.assistant-header strong{font-size:16px}.assistant-header small{display:block;color:#c0d9d1;font-size:11px;margin-top:4px}
+.assistant-header button{background:transparent;color:#fff;border:0;font-size:24px;padding:0 7px}
+.assistant-tools{display:flex;gap:6px;padding:10px 14px;flex-wrap:wrap;background:#fff;border-bottom:1px solid #e1eae5;flex-shrink:0}
+.assistant-tools button{font-size:11px;padding:6px 9px}
+.assistant-messages{flex:1;min-height:70px;overflow:auto;overscroll-behavior:contain;padding:18px 15px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
+.assistant-bubble{padding:12px 14px;max-width:94%;border-radius:14px;background:#fff;border:1px solid #e3ebe6;font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;flex-shrink:0}
+.assistant-bubble.user{align-self:flex-end;background:#e0efe9;border-color:#d5e8df}.assistant-bubble.error{color:#973c36;background:#fff4f1;border-color:#f0d5cf}
+.assistant-compose{padding:12px 15px 8px;border-top:1px solid #e2eae5;background:#fff;display:grid;gap:8px;flex-shrink:0}
+.assistant-compose>label:first-child{font-weight:600;font-size:12px}
+.study-assistant textarea,.assistant-draft input,.assistant-draft select{width:100%;border:1px solid #d4e1db;border-radius:8px;padding:8px 10px;background:#fff;color:#253b36;min-width:0}
+.study-assistant textarea{resize:vertical;max-height:140px;min-height:55px;font-size:13px}
+.assistant-check{display:flex;align-items:flex-start;gap:7px;font-size:10px;line-height:1.5}.assistant-check input{accent-color:#176b61;margin:2px 0;flex-shrink:0;width:auto}
+.assistant-compose-bottom{display:flex;align-items:center;gap:10px;justify-content:space-between}.assistant-compose-bottom small{font-size:10px;color:#677a71;line-height:1.5}.assistant-compose-bottom button{white-space:nowrap}
+.assistant-status{margin:0;background:#fff;padding:3px 15px 10px;font-size:10px;line-height:1.5;color:#527569;flex-shrink:0}
+.assistant-draft{border:1px solid #aecdc0;border-radius:14px;padding:14px;display:grid;gap:10px;background:#fff;flex-shrink:0;font-size:12px}
+.assistant-draft>label,.assistant-date-row>label{display:grid;gap:4px}.assistant-draft p,.assistant-draft ul{margin:0;line-height:1.7}.assistant-draft ul{padding-left:18px;max-height:180px;overflow:auto}.assistant-draft strong{color:#176b61}.assistant-draft small{color:#667b70;font-size:11px}
+.assistant-date-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.assistant-draft-actions{display:flex;justify-content:flex-end;gap:8px}.assistant-draft-error{color:#ac4439}.study-assistant .danger-button{color:#ac4439;border-color:#dcb3ac}
+@media(max-width:600px){.assistant-launcher{right:14px;bottom:16px;padding:12px 17px;font-size:12px}.study-assistant{inset:auto 8px 8px;width:calc(100vw - 16px);max-width:none;height:calc(100dvh - 16px);max-height:none;border-radius:16px}.assistant-header{padding:13px 15px}.assistant-messages{padding:12px}.assistant-compose{padding:10px 12px 6px}.assistant-compose textarea{font-size:16px}.assistant-draft input,.assistant-draft select{font-size:16px}.assistant-check{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.assistant-messages{scroll-behavior:auto}}
