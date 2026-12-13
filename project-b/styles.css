@@ -7,3 +7,25 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .pagination{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding-top:20px;font-size:.875rem}
 .gmail-preview{margin-top:24px;padding:20px;border:1px solid #a9cec1;border-radius:14px;background:#f5faf7;scroll-margin-top:24px;overflow-wrap:anywhere}.gmail-preview:focus{outline:2px solid #176b61;outline-offset:3px}.gmail-preview h3{margin-top:0}.gmail-preview .notice{margin-bottom:18px}
+/* Weekly timetable: a shared hour axis keeps every class at its actual time. */
+.timetable-scroll{overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid var(--line);border-radius:10px;background:#fff;scrollbar-color:#b8cec2 transparent}
+.timetable-scroll:focus-visible{outline:3px solid #75b8a7;outline-offset:2px}
+.timetable-board{display:grid;grid-template-columns:68px repeat(var(--day-count),minmax(164px,1fr));grid-template-rows:48px auto}
+.timeline-corner,.timeline-day-heading{display:grid;place-items:center;background:#f4f7f4;border-bottom:1px solid var(--line);font-weight:700;font-size:.875rem;color:var(--ink)}
+.timeline-corner{position:sticky;left:0;z-index:5;border-right:1px solid var(--line);color:var(--muted);font-size:.75rem}
+.timeline-day-heading{border-right:1px solid var(--line)}
+.timeline-axis{position:sticky;left:0;z-index:4;background:#fff;border-right:1px solid var(--line)}
+.timeline-hour{position:absolute;right:9px;transform:translateY(-50%);font-size:.75rem;color:#6a7e73;white-space:nowrap;font-variant-numeric:tabular-nums}
+.timeline-hour:first-child{transform:translateY(2px)}
+.timeline-hour:last-child{transform:translateY(-100%)}
+.timeline-day{position:relative;min-width:0;border-right:1px solid var(--line);background-image:linear-gradient(to bottom,#dce5df 1px,transparent 1px);background-size:100% 100px;background-color:#fcfdfc}
+.timeline-day:last-child{border-right:0}
+.timeline-lesson{position:absolute;z-index:1;min-height:0;display:flex;flex-direction:column;gap:2px;overflow:hidden;border:1px solid color-mix(in srgb,var(--course),#fff 55%);border-top:4px solid var(--course);border-radius:8px;background:color-mix(in srgb,var(--course),#fff 89%);padding:5px 7px;box-shadow:0 2px 8px #173b2720;color:var(--ink)}
+.timeline-lesson.is-overlap{padding-inline:4px}
+.timeline-lesson small{font-size:.6875rem;line-height:1.15;font-variant-numeric:tabular-nums;color:#456459;white-space:nowrap}
+.timeline-lesson strong{font-size:.78rem;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.timeline-room{font-size:.7rem;line-height:1.2;color:#536a5f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timeline-lesson .badge{align-self:flex-start;font-size:.625rem;padding:1px 4px}
+.timeline-actions{display:flex;gap:2px;margin-top:auto}
+.timeline-actions button{min-height:22px;padding:1px 5px;border-radius:4px;font-size:.6875rem;line-height:1.2}
+@media(max-width:767px){.timetable-card{padding-inline:16px}.timetable-scroll{margin-inline:-16px;border-radius:0}.timetable-board{grid-template-columns:58px repeat(var(--day-count),minmax(154px,1fr))}.timeline-hour{right:6px;font-size:.6875rem}.timeline-lesson{padding:5px 6px}}
