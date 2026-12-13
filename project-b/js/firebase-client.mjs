@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, getRedirectResult, reauthenticateWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getStorage, ref, listAll, getMetadata, uploadBytesResumable, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs';
 
 const collectionNames = ['semesters', 'courses', 'classSessions', 'items', 'messages', 'imports', 'emailRules', 'fileRules'];
@@ -350,6 +351,7 @@ export async function createFirebaseClient(config, onUser) {
     const app = existing || initializeApp(config, 'project-b');
     const auth = getAuth(app);
     const firestore = getFirestore(app);
+    const storage = config.storageBucket ? getStorage(app) : null;
     await setPersistence(auth, browserLocalPersistence);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -367,6 +369,47 @@ export async function createFirebaseClient(config, onUser) {
     if (redirectResult?.user) notifyUser(redirectResult.user);
     return {
       repository,
+      files: {
+        available: !!storage,
+        async list(courseId) {
+          if (!storage) throw new AppError('STORAGE_NOT_CONFIGURED', 'Firebase Storage 尚未啟用；完成 Storage 設定後即可使用雲端檔案夾。');
+          const user = auth.currentUser;
+          if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
+          const result = await listAll(ref(storage, `users/${user.uid}/courses/${courseId}/files`));
+          return Promise.all(result.items.map(async object => ({
+            path: object.fullPath,
+            name: object.name,
+            ...(await getMetadata(object))
+          })));
+        },
+        async upload(courseId, file, onProgress = () => {}) {
+          if (!storage) throw new AppError('STORAGE_NOT_CONFIGURED', 'Firebase Storage 尚未啟用；完成 Storage 設定後即可使用雲端檔案夾。');
+          const user = auth.currentUser;
+          if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
+          if (!(file instanceof File) || file.size < 1 || file.size > 20 * 1024 * 1024) throw new AppError('FILE_SIZE', '請選擇 1 位元組至 20 MB 的檔案。');
+          const name = [...file.name].map(character => character === '/' || character === '\\' || character.charCodeAt(0) < 32 ? '_' : character).join('').slice(0, 180) || '未命名檔案';
+          const object = ref(storage, `users/${user.uid}/courses/${courseId}/files/${crypto.randomUUID()}/${name}`);
+          const task = uploadBytesResumable(object, file, { contentType: file.type || 'application/octet-stream', customMetadata: { originalName: name } });
+          await new Promise((resolve, reject) => {
+            task.on('state_changed', snapshot => onProgress(snapshot.totalBytes ? snapshot.bytesTransferred / snapshot.totalBytes : 0), reject, resolve);
+          });
+          return { path: object.fullPath, name };
+        },
+        async download(path) {
+          if (!storage) throw new AppError('STORAGE_NOT_CONFIGURED', 'Firebase Storage 尚未啟用。');
+          const user = auth.currentUser;
+          if (!user || !path.startsWith(`users/${user.uid}/courses/`)) throw new AppError('AUTH_REQUIRED', '無法存取其他帳號的檔案。');
+          const object = ref(storage, path);
+          const [bytes, metadata] = await Promise.all([getBytes(object, 20 * 1024 * 1024), getMetadata(object)]);
+          return { bytes, name: metadata.customMetadata?.originalName || metadata.name, type: metadata.contentType || 'application/octet-stream' };
+        },
+        async remove(path) {
+          if (!storage) throw new AppError('STORAGE_NOT_CONFIGURED', 'Firebase Storage 尚未啟用。');
+          const user = auth.currentUser;
+          if (!user || !path.startsWith(`users/${user.uid}/courses/`)) throw new AppError('AUTH_REQUIRED', '無法刪除其他帳號的檔案。');
+          await deleteObject(ref(storage, path));
+        }
+      },
       async authorizeGmail() {
         const user = auth.currentUser;
         if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');

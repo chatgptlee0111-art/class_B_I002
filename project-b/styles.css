@@ -28,4 +28,26 @@
 .timeline-lesson .badge{align-self:flex-start;font-size:.625rem;padding:1px 4px}
 .timeline-actions{display:flex;gap:2px;margin-top:auto}
 .timeline-actions button{min-height:22px;padding:1px 5px;border-radius:4px;font-size:.6875rem;line-height:1.2}
+.course-folder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.course-folder{min-width:0}
+.course-folder-heading{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.folder-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e9f3ed;color:var(--green);font-size:1.35rem}
+.course-folder-heading h2{margin:0;font-size:1.1rem}
+.course-folder-heading p{margin:4px 0 0;color:var(--muted);font-size:.82rem}
+.course-folder-heading .badge{margin-left:auto;white-space:nowrap}
+.upload-control{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0;padding:14px;border:1px dashed #a9c5b7;border-radius:12px;background:#f6faf7;cursor:pointer}
+.upload-control input{max-width:100%;font:inherit}
+.upload-control span{padding:8px 12px;border-radius:8px;background:var(--green);color:white;font-weight:700}
+.upload-control small{color:var(--muted)}
+.upload-control.disabled{opacity:.55;cursor:not-allowed}
+.course-file-list{display:grid;gap:4px}
+.course-file{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 4px;border-bottom:1px solid var(--line)}
+.file-type{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:9px;background:#eef3f0;color:var(--green);font-size:.65rem;font-weight:800}
+.course-file-info{display:grid;gap:3px;flex:1;min-width:0}
+.course-file-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.course-file-info small{color:var(--muted)}
+.course-file button{white-space:nowrap}
+.course-folder progress{width:100%;height:8px;accent-color:var(--green)}
+.notice p{margin:6px 0 0}
+@media(max-width:520px){.course-file{gap:6px}.course-file button{padding:6px;font-size:.8rem}.course-folder-heading{align-items:flex-start}.upload-control input{width:100%}}
 @media(max-width:767px){.timetable-card{padding-inline:16px}.timetable-scroll{margin-inline:-16px;border-radius:0}.timetable-board{grid-template-columns:58px repeat(var(--day-count),minmax(154px,1fr))}.timeline-hour{right:6px;font-size:.6875rem}.timeline-lesson{padding:5px 6px}}

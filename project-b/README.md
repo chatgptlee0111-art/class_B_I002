@@ -56,6 +56,12 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 
 手動貼入的公告抽取與檔案分類仍採模擬服務；Gmail 分頁現在另提供唯讀連線與 Gemini 草稿，請見下方設定說明。
 
+## 課程檔案上傳
+
+「檔案整理」會依所有課程建立專屬資料夾。Google 登入後可選取多個檔案上傳、下載或刪除；每檔最多 20 MB。物件路徑包含登入者 UID，Storage Rules 僅允許該帳號讀寫自己的課程檔案。
+
+雲端上傳需先在 Firebase Console 建立 Storage bucket，並依 Console 顯示的名稱填入 `js/firebase-config.mjs` 的 `storageBucket`，再部署 `storage.rules`（`firebase deploy --only storage --project porjectb`）。若 Firebase 專案尚未啟用 Storage，Console 可能要求 Blaze 計費方案；此程式不會變更計費設定，未完成設定時上傳按鈕會停用並顯示原因。訪客示範模式不保存任何檔案。
+
 | 檔案 | 用途 |
 | --- | --- |
 | `index.html`、`styles.css` | 頁面骨架與響應式介面 |
@@ -65,6 +71,7 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 | `js/assistant-domain.mjs` | 日期指令解析、目標比對及摘要資料 |
 | `js/assistant-service.mjs` | 獨立初始化 Firebase AI Logic、模型及錯誤處理 |
 | `js/firebase-client.mjs` | Firebase Google 登入及 Firestore repository |
+| `storage.rules` | Firebase Storage 檔案 UID 隔離與 20 MB 上限 |
 | `js/firebase-config.mjs` | 公開 Firebase Web App 設定與鎖定 SDK 版本 |
 | `js/services.mjs`、`js/fixtures.mjs` | 訪客示範用模擬服務與虛構資料 |
 | `firestore.rules` | UID 隔離、欄位驗證及版本規則 |
