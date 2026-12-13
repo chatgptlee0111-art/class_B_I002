@@ -11,7 +11,7 @@ const timestampFields = {
 };
 const emptyDatabase = () => ({
   semesters: [], courses: [], classSessions: [], items: [], messages: [], imports: [], emailRules: [], fileRules: [],
-  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, fontSizePercent: 100, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
+  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, fontSizePercent: 100, showDemoMail: true, showDemoFiles: true, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
 });
 const asIso = value => value?.toDate ? value.toDate().toISOString() : value instanceof Date ? value.toISOString() : value;
 const pathFor = (uid, name, key) => name === 'preferences' ? ['users', uid, 'settings', 'preferences'] : name === 'profile' ? ['users', uid] : ['users', uid, name, key];
@@ -191,6 +191,9 @@ export class FirebaseRepository {
       if (input.activeSemesterId && !database.semesters.some(item => item.id === input.activeSemesterId && !item.archived)) fail('VALIDATION_ERROR', '請選擇未封存學期。');
       const fontSizePercent = input.fontSizePercent ?? database.preferences.fontSizePercent ?? 100;
       if (![90, 100, 110, 125, 140].includes(fontSizePercent)) fail('VALIDATION_ERROR', '請選擇有效的字體大小。');
+      const showDemoMail = input.showDemoMail ?? database.preferences.showDemoMail ?? true;
+      const showDemoFiles = input.showDemoFiles ?? database.preferences.showDemoFiles ?? true;
+      if (typeof showDemoMail !== 'boolean' || typeof showDemoFiles !== 'boolean') fail('VALIDATION_ERROR', '示範內容設定無效。');
       const ref = this.reference('preferences', undefined, user.uid);
       return await runTransaction(this.firestore, async transaction => {
         const snapshot = await transaction.get(ref);
@@ -201,6 +204,8 @@ export class FirebaseRepository {
           activeSemesterId: input.activeSemesterId || null,
           remindersEnabled: !!input.remindersEnabled,
           fontSizePercent,
+          showDemoMail,
+          showDemoFiles,
           reminderOffsetsMinutes: [1440, 120],
           summaryTime: '09:00',
           timezone: 'Asia/Taipei',
@@ -211,6 +216,8 @@ export class FirebaseRepository {
           activeSemesterId: record.activeSemesterId,
           remindersEnabled: record.remindersEnabled,
           fontSizePercent: record.fontSizePercent,
+          showDemoMail: record.showDemoMail,
+          showDemoFiles: record.showDemoFiles,
           reminderOffsetsMinutes: record.reminderOffsetsMinutes,
           summaryTime: record.summaryTime,
           timezone: record.timezone,

@@ -1,10 +1,10 @@
 import {id,today,visible,reminder,evaluateEmailRules,previewClassification,sourceKey,clone} from './domain.mjs';
-import {MockAuth,MockRepository,MockAI} from './services.mjs?v=font-size-20261213';
+import {MockAuth,MockRepository,MockAI} from './services.mjs?v=demo-removal-20261213';
 import {firebaseConfig} from './firebase-config.mjs?v=api-key-fix-20261211';
-import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs';
+import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs?v=demo-removal-20261213';
 import {initializeAssistant} from './assistant.mjs';
 import {renderTimetable} from './timetable-view.mjs';
-import {initializeGmail} from './gmail.mjs?v=semester-guidance-20261213';
+import {initializeGmail} from './gmail.mjs?v=demo-removal-20261213';
 const mockAuth=new MockAuth(),mockRepo=new MockRepository(mockAuth,localStorage),auth={user:null,generation:0,ready:false,mode:'firebase'},ai=new MockAI();
 let repo=mockRepo,firebaseClient=null,firebaseInitError='',firebaseRetryNeeded=false,firebaseBootPromise=null,firebaseBootGeneration=0,googleLoginPending=false;
 auth.signIn=uid=>{if(uid!=='demo')return;auth.mode='demo';mockAuth.signIn('demo');auth.user=mockAuth.user;auth.generation++;auth.ready=true;firebaseClient?.signOut().catch(handleError);};auth.signOut=()=>{const wasDemo=auth.mode==='demo';auth.mode='firebase';auth.user=null;auth.generation++;if(wasDemo)mockAuth.signOut();firebaseClient?.signOut().catch(handleError);};
@@ -39,7 +39,7 @@ function bootFirebase(){
   },12000);
   const work=(async()=>{
     try{
-      const {createFirebaseClient}=await import('./firebase-client.mjs?v=login-return-20261213');
+      const {createFirebaseClient}=await import('./firebase-client.mjs?v=demo-removal-20261213');
       const client=await createFirebaseClient(firebaseConfig,user=>{
         if(attempt!==firebaseBootGeneration)return;
         if(!clientReady){hasPendingUser=true;pendingUser=user;return;}
@@ -104,7 +104,7 @@ async function runChange(fn){const generation=auth.generation;try{busy=true;awai
 document.addEventListener('click',async e=>{const skip=e.target.closest('.skip');if(skip){e.preventDefault();$('#main')?.focus();return;}const link=e.target.closest('a[href^="#/"]');if(link&&auth.user){const next=link.hash.slice(2);if(next!==route){e.preventDefault();if(busy)return toast('操作中，請稍候。');if(route==='import'&&!await abandon())return;location.hash=link.hash;}}const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,key=b.dataset.id,kind=b.dataset.kind;
  try{
  if(a==='page'){if(b.dataset.type==='task')taskPage+=Number(b.dataset.delta);else messagePage+=Number(b.dataset.delta);render();}
- if(a==='login'){auth.signIn(b.dataset.uid);repo.demo=null;db=null;draft=null;importBuffer=null;route='dashboard';location.hash='#/dashboard';render();await reload();}
+ if(a==='login'){auth.signIn(b.dataset.uid);repo=mockRepo;repo.demo=null;db=null;draft=null;importBuffer=null;route='dashboard';location.hash='#/dashboard';render();await reload();}
  if(a==='logout'){if(busy)return;if(!await abandon())return;auth.signOut();db=null;lastSync=null;error=null;overrides={};fileSelected.clear();if($('#editor').open)closeEditor();location.hash='#/login';render();}
  if(a==='menu'){mobileOpen=!mobileOpen;render();}
  if(a==='refresh'){if(busy)return;if(route==='import'){captureImport();captureReview();}await reload();toast('已重新讀取本機模擬資料；未連線學校或信箱。');}
@@ -118,6 +118,22 @@ document.addEventListener('click',async e=>{const skip=e.target.closest('.skip')
  if(a==='task-filter'){taskFilter=b.dataset.value;taskPage=0;render();}
  if(a==='message-tab'){messageTab=b.dataset.value;messagePage=0;render();}
  if(a==='reset-files'){overrides={};fileSelected.clear();render();toast('已重新套用規則，檔案沒有搬移。');}
+ if(a==='demo-visibility'){
+   if(busy)return;
+   const field=kind==='mail'?'showDemoMail':kind==='files'?'showDemoFiles':null;
+   if(!field)return;
+   const showing=db.preferences[field]!==false;
+   if(showing&&!await confirm('移除虛構示範內容？','只移除畫面上的固定示範資料，可在個人設定還原；真實 Gmail、課程及已保存資料不受影響。'))return;
+   await runChange(()=>repo.preferences({...db.preferences,[field]:!showing},db.preferences.revision));
+ }
+ if(a==='clear-demo'){
+   if(!auth.user?.demo||busy)return;
+   if(!await confirm('清空本次訪客資料？','本次訪客示範的學期、課程、時段、事項、訊息和規則會清空；不影響 Google 帳號資料。重新整理頁面會重新建立示範資料。'))return;
+   mockRepo.clearDemo();
+   draft=null;importBuffer=null;overrides={};fileSelected.clear();
+   await reload();
+   toast('本次訪客示範資料已清空。');
+ }
  if(a==='clear-files'){fileSelected.clear();render();}
  if(a==='sample-import'){captureImport();if(importBuffer?.raw&&!await confirm('取代目前文字？','這會取代尚未確認的文字。'))return;importBuffer={raw:'電子學作業 04 請於 2026/12/07 23:59 前繳交。\n自動控制下週五 10:00 小考。\n期末報告將另行公告期限。',courseId:'',publishedAt:'2026-12-04T09:00',sourceUrl:''};render();}
  if(a==='restart-import'){if(await confirm('重新編輯原文？','目前候選將清除，原文留在本頁供修改。')){draft=null;render();}}
@@ -146,6 +162,10 @@ setInterval(()=>{if(auth.user&&db&&route==='dashboard'&&!$('#editor').open&&!bus
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth.user&&db&&route==='dashboard'&&!$('#editor').open)render();});
 function login(){const loading=!auth.ready;app.innerHTML='<main class="login"><section class="login-story"><div class="brand"><span class="mark">B</span>Project B</div><div><span class="eyebrow">你的課業，從容有序</span><h1>讓學習的每一步，<br>都有清楚的安排。</h1><p>課表、期限、公告與檔案整理。<br>把零散資訊，收進一個專注的工作空間。</p><div class="login-preview"><span>個人課業資料</span><h3>使用 Google 帳號同步</h3><strong>安全登入</strong><div class="preview-line"></div><p>你在不同裝置確認保存的資料都會同步。</p></div></div><span class="subtle">國立中央大學 · 學習管理系統</span></section><section class="login-form"><div class="login-box"><span class="eyebrow">歡迎回到你的學習工作台</span><h2>從這裡開始</h2><p>使用 Google 帳號登入，已確認的個人資料會儲存在 Firestore。</p>'+(firebaseInitError?'<div class="notice" role="alert">'+esc(firebaseInitError)+'</div>':'')+btn(loading?'正在連線 Firebase…':firebaseRetryNeeded?'重新連線 Firebase':'使用 Google 帳號登入','google-login',loading?'disabled':'','primary full')+'<div class="divider">或先體驗</div>'+btn('以訪客示範模式探索','login','data-uid="demo"','text-button full')+'<p class="small">訪客只使用記憶體資料；重整後重設，不會讀取或寫入你的雲端資料。</p></div></section></main>';}
 function shell(content){const isDemo=auth.user.demo,avatar=isDemo?'訪':esc((auth.user.name||'同').slice(0,1));app.innerHTML='<div class="layout '+(mobileOpen?'menu-open':'')+'"><aside class="sidebar"><a class="brand" href="#/dashboard"><span class="mark">B</span>Project B</a><div class="workspace-label">學習工作空間</div><nav aria-label="主要導覽">'+nav()+'</nav><div class="sidebar-bottom"><span class="avatar">'+avatar+'</span><div><strong>'+esc(auth.user.name)+'</strong><small>'+(isDemo?'訪客示範':'Google 帳號')+'</small></div>'+btn('登出','logout','','icon-button')+'</div></aside><div class="main-shell"><header class="topbar">'+btn('☰','menu','aria-label="切換選單" aria-expanded="'+mobileOpen+'"','icon-button mobile-menu')+'<div class="breadcrumb">學習工作台 <span>/</span> '+esc(names[route]||'頁面')+'</div><div class="topbar-right"><span class="sync">'+(error?'同步失敗':isDemo?'記憶體模式':lastSync?'Firestore 已同步':'連線中')+'</span>'+btn('更新','refresh','','text-button')+'<span class="avatar small-avatar">'+avatar+'</span></div></header><div class="mode-banner"><span>'+(isDemo?'訪客示範':'Google 登入 · Firestore 雲端同步')+'</span> '+(isDemo?'資料只在記憶體中，重整後重設。':'已保存的個人資料可在其他裝置登入後讀取；未確認草稿只留在目前頁面。')+'</div><main id="main" tabindex="-1">'+(error?'<div class="alert danger" role="alert">'+esc(error)+' '+btn('重試載入','refresh')+'</div>':'')+content+'</main><footer class="footer">Project B · 讓學習井然有序 <span>開發完成 12/11 · 成果發表 12/18</span></footer></div></div>';}
+const settingsWithRules=settings, messagesWithSamples=messages, filesWithSamples=files;
+settings=()=>settingsWithRules()+`<section class="card"><h2>示範內容</h2><p class="small">虛構郵件和檔名可從畫面移除，也可隨時還原；不會刪除真實 Gmail 信件、已保存課程或事項。登入帳號的選擇會同步到其他裝置。</p><div class="setting-row"><div><strong>虛構示範郵件</strong><small>${db.preferences.showDemoMail===false?'已移除':'目前顯示 6 封'}</small></div>${btn(db.preferences.showDemoMail===false?'還原示範郵件':'移除示範郵件','demo-visibility','data-kind="mail"',db.preferences.showDemoMail===false?'secondary':'text-button danger-text')}</div><div class="setting-row"><div><strong>虛構示範檔名</strong><small>${db.preferences.showDemoFiles===false?'已移除':'目前顯示 8 筆'}</small></div>${btn(db.preferences.showDemoFiles===false?'還原示範檔名':'移除示範檔名','demo-visibility','data-kind="files"',db.preferences.showDemoFiles===false?'secondary':'text-button danger-text')}</div>${auth.user?.demo?`<div class="setting-row"><div><strong>本次訪客資料</strong><small>清空示範學期、課程、時段、事項、訊息與規則；重新整理後會重建示範資料。</small></div>${btn('清空本次訪客資料','clear-demo','','text-button danger-text')}</div>`:''}</section>`;
+messages=()=>{const view=messagesWithSamples();if(messageTab!=='mail'||db.preferences.showDemoMail!==false)return view;const card=view.indexOf('<section class="card">');return view.slice(0,card)+'<section class="card"><div class="notice">虛構示範郵件已移除，可在「個人設定」還原。下方真實 Gmail 連線不受影響。</div></section>';};
+files=()=>db.preferences.showDemoFiles===false?title('EVERY FILE, IN PLACE','讓每份講義，都有位置','學期 → 課程 → 檔案類型，先預覽，再確認。')+'<section class="card"><div class="notice">虛構示範檔名已移除，可在「個人設定」還原。沒有讀取或搬移任何真實檔案。</div></section>':filesWithSamples();
 const settingsView=settings;
 settings=()=>{let view=settingsView();if(!auth.user?.demo){view=view.replace('模擬登入','Google 登入').replace('瀏覽器本機','Firestore 雲端').replace('本機保存不能代替 Firebase 資料隔離，也不支援跨裝置同步。請勿在此輸入私人公告或帳密。','已確認保存的資料會同步至你的 Google 帳號；未確認草稿不會上傳。請勿貼入密碼或驗證碼。').replace('登出目前模擬帳號','登出 Google 帳號');}return view;};
 const settingsBadgeView=settings;

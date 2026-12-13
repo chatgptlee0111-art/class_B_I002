@@ -278,11 +278,13 @@ service cloud.firestore {
 
       function validPreferences(uid, data) {
         return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
-          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
           && hasCommon(data)
           && (data.activeSemesterId == null || (data.activeSemesterId is string && semesterExists(uid, data.activeSemesterId)))
           && data.remindersEnabled is bool
           && (!('fontSizePercent' in data) || data.fontSizePercent in [90, 100, 110, 125, 140])
+          && (!('showDemoMail' in data) || data.showDemoMail is bool)
+          && (!('showDemoFiles' in data) || data.showDemoFiles is bool)
           && data.reminderOffsetsMinutes == [1440, 120]
           && data.summaryTime == '09:00' && data.timezone == 'Asia/Taipei';
       }
@@ -293,7 +295,7 @@ service cloud.firestore {
         allow create: if owner(uid) && settingId == 'preferences' && isCreate(request.resource.data)
           && validPreferences(uid, request.resource.data);
         allow update: if owner(uid) && settingId == 'preferences' && isUpdate(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'reminderOffsetsMinutes', 'summaryTime', 'timezone', 'revision', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'reminderOffsetsMinutes', 'summaryTime', 'timezone', 'revision', 'updatedAt'])
           && validPreferences(uid, request.resource.data);
         allow delete: if false;
       }
