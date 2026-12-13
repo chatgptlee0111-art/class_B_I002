@@ -271,10 +271,29 @@ service cloud.firestore {
           && ((data.aiUsed && data.modelName is string && data.modelName.size() > 0) || (!data.aiUsed && data.modelName == null));
       }
 
+      function validImportUpdate(docId, data) {
+        return data.keys().hasAll(['sourceKey', 'schemaVersion', 'createdAt', 'messageId', 'confirmedItemIds', 'aiUsed', 'modelName'])
+          && data.keys().hasOnly(['sourceKey', 'schemaVersion', 'createdAt', 'messageId', 'confirmedItemIds', 'aiUsed', 'modelName'])
+          && docId.matches('^[0-9a-f]{64}$') && data.sourceKey == docId
+          && data.schemaVersion == 1
+          && data.createdAt == resource.data.createdAt
+          && data.messageId == resource.data.messageId
+          && data.messageId == docId && importedMessageExists(uid, data.messageId)
+          && validItemIds20(data.confirmedItemIds)
+          && data.aiUsed is bool
+          && (data.modelName == null || (data.modelName is string && data.modelName.size() <= 100))
+          && ((data.aiUsed && data.modelName is string && data.modelName.size() > 0) || (!data.aiUsed && data.modelName == null))
+          && data.aiUsed == resource.data.aiUsed
+          && data.modelName == resource.data.modelName
+          && data.confirmedItemIds.hasAll(resource.data.confirmedItemIds)
+          && data.diff(resource.data).affectedKeys().hasOnly(['confirmedItemIds']);
+      }
+
       match /imports/{sourceKey} {
         allow get, list: if owner(uid);
         allow create: if owner(uid) && validImport(sourceKey, request.resource.data);
-        allow update, delete: if false;
+        allow update: if owner(uid) && validImportUpdate(sourceKey, request.resource.data);
+        allow delete: if false;
       }
 
       function validPreferences(uid, data) {

@@ -292,9 +292,19 @@ export class FirebaseRepository {
           const existingMessage = await transaction.get(messageRef);
           if (!existingMessage.exists()) fail('CONFLICT', '匯入記錄的郵件不存在，請重新整理後再試。');
           const mail = existingMessage.data();
-          const linkedItems = await Promise.all((existing.confirmedItemIds || []).map(id => transaction.get(this.reference('items', id, user.uid))));
-          if (!mail.deletedAt) return { ...existing, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
-          transaction.update(messageRef, { deletedAt: null, revision: (mail.revision || 0) + 1, updatedAt: serverTimestamp() });
+          const semesterSnapshot = await transaction.get(semesterRef);
+          const courseSnapshot = courseRef ? await transaction.get(courseRef) : null;
+          if (!semesterSnapshot.exists() || semesterSnapshot.data().archived) fail('CONFLICT', '學期已不存在或封存，請重新載入。');
+          if (courseRef && (!courseSnapshot.exists() || courseSnapshot.data().semesterId !== draft.semesterId || courseSnapshot.data().archived)) fail('CONFLICT', '課程已變更，請重新載入。');
+          const existingIds = existing.confirmedItemIds || [];
+          const [linkedItems, candidateItems] = await Promise.all([
+            Promise.all(existingIds.map(id => transaction.get(this.reference('items', id, user.uid)))),
+            Promise.all(rows.map(item => transaction.get(this.reference('items', item.id, user.uid))))
+          ]);
+          const addedItems = rows.filter((item, index) => !existingIds.includes(item.id) && !candidateItems[index].exists());
+          const addedIds = addedItems.map(item => item.id);
+          if (!mail.deletedAt && !addedItems.length) return { ...existing, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
+          if (mail.deletedAt) transaction.update(messageRef, { deletedAt: null, revision: (mail.revision || 0) + 1, updatedAt: serverTimestamp() });
           linkedItems.forEach((snapshot, index) => {
             if (!snapshot.exists()) return;
             const item = snapshot.data();
@@ -303,7 +313,10 @@ export class FirebaseRepository {
               revision: (item.revision || 0) + 1, updatedAt: serverTimestamp()
             });
           });
-          return { ...existing, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
+          for (const item of addedItems) transaction.set(this.reference('items', item.id, user.uid), toFirestore('items', item, null));
+          const confirmedItemIds = [...new Set([...existingIds, ...addedIds])];
+          if (addedIds.length) transaction.update(receiptRef, { confirmedItemIds });
+          return { ...existing, confirmedItemIds, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
         }
         const semesterSnapshot = await transaction.get(semesterRef);
         const courseSnapshot = courseRef ? await transaction.get(courseRef) : null;
