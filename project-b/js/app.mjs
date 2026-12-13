@@ -5,8 +5,8 @@ import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs';
 import {initializeAssistant} from './assistant.mjs';
 import {renderTimetable} from './timetable-view.mjs';
 import {initializeGmail} from './gmail.mjs?v=semester-guidance-20261213';
-const mockAuth=new MockAuth(),mockRepo=new MockRepository(mockAuth,localStorage),auth={user:null,generation:0,ready:true,mode:'firebase'},ai=new MockAI();
-let repo=mockRepo,firebaseClient=null,firebaseInitError='',firebaseRetryNeeded=false,firebaseBootPromise=null,firebaseBootGeneration=0;
+const mockAuth=new MockAuth(),mockRepo=new MockRepository(mockAuth,localStorage),auth={user:null,generation:0,ready:false,mode:'firebase'},ai=new MockAI();
+let repo=mockRepo,firebaseClient=null,firebaseInitError='',firebaseRetryNeeded=false,firebaseBootPromise=null,firebaseBootGeneration=0,googleLoginPending=false;
 auth.signIn=uid=>{if(uid!=='demo')return;auth.mode='demo';mockAuth.signIn('demo');auth.user=mockAuth.user;auth.generation++;auth.ready=true;firebaseClient?.signOut().catch(handleError);};auth.signOut=()=>{const wasDemo=auth.mode==='demo';auth.mode='firebase';auth.user=null;auth.generation++;if(wasDemo)mockAuth.signOut();firebaseClient?.signOut().catch(handleError);};
 auth.signOut=()=>{const wasDemo=auth.mode==='demo';auth.mode='firebase';auth.user=null;auth.generation++;if(wasDemo)mockAuth.signOut();else firebaseClient?.signOut().catch(handleError);};
 const $=s=>document.querySelector(s),app=$('#app');
@@ -25,8 +25,49 @@ const sorted=a=>[...a].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'
 function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),4500);}
 function handleError(e){toast(e.message||'操作失敗，請保留輸入後重試。');}
 async function reload(){if(!auth.user||!repo)return;const generation=auth.generation;try{error=null;const result=await repo.load();if(generation!==auth.generation)return;db=result;lastSync=new Date();render();}catch(e){if(generation!==auth.generation)return;error=e.message;render();}}
-function applyFirebaseUser(user){if(auth.mode==='demo')return;if(auth.user?.uid!==user?.uid){draft=null;importBuffer=null;}if(auth.user?.uid&&auth.user.uid!==user?.uid)firebaseClient?.repository.clear();auth.user=user;auth.generation++;auth.ready=true;error=null;if(user){firebaseInitError='';repo=firebaseClient.repository;db=null;draft=null;importBuffer=null;void reload();}else{firebaseClient?.repository.clear();repo=mockRepo;db=null;lastSync=null;render();}}
-function bootFirebase(){if(firebaseBootPromise)return firebaseBootPromise;const attempt=++firebaseBootGeneration;let timeoutId;const work=(async()=>{let clientReady=false,hasPendingUser=false,pendingUser=null;try{const timeout=new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(new Error('Firebase 連線逾時，請確認網路後重試。')),12000);});const setup=(async()=>{const {createFirebaseClient}=await import('./firebase-client.mjs?v=font-size-20261213');return createFirebaseClient(firebaseConfig,user=>{if(attempt!==firebaseBootGeneration)return;if(!clientReady){hasPendingUser=true;pendingUser=user;return;}applyFirebaseUser(user);});})();const client=await Promise.race([setup,timeout]);if(attempt!==firebaseBootGeneration)return;firebaseClient=client;clientReady=true;firebaseRetryNeeded=false;firebaseInitError='';auth.ready=true;render();if(hasPendingUser)applyFirebaseUser(pendingUser);}catch(e){if(attempt!==firebaseBootGeneration)return;firebaseBootGeneration++;firebaseInitError=e.message||'Firebase 初始化失敗。';firebaseRetryNeeded=true;auth.ready=true;render();}finally{clearTimeout(timeoutId);if(firebaseBootPromise===work)firebaseBootPromise=null;}})();firebaseBootPromise=work;return work;}
+function applyFirebaseUser(user){if(auth.mode==='demo'||auth.user?.uid===user?.uid)return;if(auth.user?.uid!==user?.uid){draft=null;importBuffer=null;}if(auth.user?.uid&&auth.user.uid!==user?.uid)firebaseClient?.repository.clear();auth.user=user;auth.generation++;auth.ready=true;error=null;if(user){firebaseInitError='';repo=firebaseClient.repository;db=null;draft=null;importBuffer=null;render();void reload();}else{firebaseClient?.repository.clear();repo=mockRepo;db=null;lastSync=null;render();}}
+function bootFirebase(){
+  if(firebaseBootPromise)return firebaseBootPromise;
+  const attempt=++firebaseBootGeneration;
+  let clientReady=false,hasPendingUser=false,pendingUser=null;
+  const timeoutId=setTimeout(()=>{
+    if(attempt!==firebaseBootGeneration||firebaseClient)return;
+    firebaseInitError='Firebase 連線較久，正在繼續嘗試。';
+    firebaseRetryNeeded=true;
+    auth.ready=true;
+    render();
+  },12000);
+  const work=(async()=>{
+    try{
+      const {createFirebaseClient}=await import('./firebase-client.mjs?v=login-return-20261213');
+      const client=await createFirebaseClient(firebaseConfig,user=>{
+        if(attempt!==firebaseBootGeneration)return;
+        if(!clientReady){hasPendingUser=true;pendingUser=user;return;}
+        applyFirebaseUser(user);
+      });
+      if(attempt!==firebaseBootGeneration)return;
+      firebaseClient=client;
+      clientReady=true;
+      firebaseRetryNeeded=false;
+      firebaseInitError='';
+      auth.ready=true;
+      render();
+      if(hasPendingUser)applyFirebaseUser(pendingUser);
+    }catch(e){
+      if(attempt!==firebaseBootGeneration)return;
+      firebaseBootGeneration++;
+      firebaseInitError=e.message||'Firebase 初始化失敗。';
+      firebaseRetryNeeded=true;
+      auth.ready=true;
+      render();
+    }finally{
+      clearTimeout(timeoutId);
+      if(firebaseBootPromise===work)firebaseBootPromise=null;
+    }
+  })();
+  firebaseBootPromise=work;
+  return work;
+}
 function activeSemester(){return db.semesters.find(s=>s.id===db.preferences.activeSemesterId);}
 function nav(){return Object.entries(names).map(([k,v])=>`<a href="#/${k}" class="nav-link ${route===k?'active':''}" ${route===k?'aria-current="page"':''}><span aria-hidden="true">${icons[k]}</span>${v}</a>`).join('');}
 function title(eyebrow,heading,sub,actions=''){return `<section class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${heading}</h1><p>${sub}</p></div><div class="heading-actions">${actions}</div></section>`;}
@@ -44,7 +85,7 @@ function importPage(){const s=importBuffer||{raw:'',courseId:'',publishedAt:'',s
 function reviewMarkup(){return `<form id="review-form">${field('訊息標題','messageTitle',draft.message.title,'text','required maxlength="120"')}<label class="field">訊息類型<select name="messageKind"><option value="announcement">課程公告</option><option value="material" ${draft.message.kind==='material'?'selected':''}>講義更新</option></select></label><label class="field">確認保存的摘要<textarea name="messageSummary" maxlength="500" rows="3">${esc(draft.message.summary)}</textarea></label><p class="small">只保存核對後的摘要、選取事項及必要原文片段，完整原文不保存。</p>${draft.items.map((v,i)=>`<fieldset class="candidate"><legend><label class="inline"><input type="checkbox" name="selected-${i}" ${v.selected?'checked':''}>採用候選 ${i+1}</label></legend><p class="alert warn">${esc(v.warning)}</p>${field('標題','title-'+i,v.title,'text','maxlength="120"')}<div class="form-grid"><label class="field">種類<select name="kind-${i}"><option value="assignment">作業</option><option value="exam" ${v.kind==='exam'?'selected':''}>考試</option></select></label><label class="field">課程<select name="courseId-${i}">${opts(activeCourses(),v.courseId)}</select></label>${field('日期（可留空）','date-'+i,v.date,'date')}${field('開始／截止時間','dueTime-'+i,v.dueTime,'time')}${field('考試結束時間','endTime-'+i,v.endTime,'time')}</div><label class="field">原文依據<textarea name="evidenceText-${i}" maxlength="160" rows="2">${esc(v.evidenceText)}</textarea></label>${field('備註','notes-'+i,v.notes,'text','maxlength="1000"')}</fieldset>`).join('')||'<div class="notice">未擷取到行程，可只保存公告／講義摘要。</div>'}<div class="form-error" role="alert" id="review-error"></div><div class="form-actions">${btn('放棄草稿','discard-import')}<button class="primary" type="submit" ${busy?'disabled':''}>${busy?'保存中…':'確認並加入行程'}</button></div></form>`;}
 function settings(){return title('MAKE IT YOURS','依照你的習慣，保持有序','設定目前學期、前景提醒與示範分類規則。')+`<div class="settings-grid"><section class="card"><h2>學期與提醒</h2><form id="preferences-form"><label class="field">目前學期<select name="activeSemesterId"><option value="">尚未選擇</option>${db.semesters.filter(s=>!s.archived).map(s=>`<option value="${s.id}" ${s.id===db.preferences.activeSemesterId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label><label class="field">整體字體大小<select name="fontSizePercent"><option value="90" ${db.preferences.fontSizePercent===90?'selected':''}>較小 · 90%</option><option value="100" ${![90,110,125,140].includes(db.preferences.fontSizePercent)?'selected':''}>標準 · 100%</option><option value="110" ${db.preferences.fontSizePercent===110?'selected':''}>稍大 · 110%</option><option value="125" ${db.preferences.fontSizePercent===125?'selected':''}>大 · 125%</option><option value="140" ${db.preferences.fontSizePercent===140?'selected':''}>特大 · 140%</option></select><small>套用到整個 Project B，保存後在其他裝置登入也會使用相同設定。</small></label><label class="inline"><input name="remindersEnabled" type="checkbox" ${db.preferences.remindersEnabled?'checked':''}>啟用系統內提醒</label><p class="small">固定提前 1 天及 2 小時；日期型不使用兩小時提醒。每日摘要 09:00 更新分組，只在網頁開啟時顯示。</p><p class="small">時區：Asia/Taipei</p><div class="form-error" role="alert"></div><button class="primary" type="submit">保存設定</button></form><div class="section-divider"></div><div class="card-heading"><h2>學期管理</h2>${btn('新增學期','new','data-kind="semesters"')}</div>${db.semesters.map(s=>`<div class="setting-row"><div><strong>${esc(s.name)}</strong><small>${s.startDate} 至 ${s.endDate}</small>${s.archived?badge('已封存'):''}</div><div>${btn('編輯','edit',`data-kind="semesters" data-id="${s.id}"`,'text-button')}${btn(s.archived?'重新啟用':'封存','archive',`data-kind="semesters" data-id="${s.id}"`,'text-button')}</div></div>`).join('')}</section><section class="card"><h2>服務與資料</h2><div class="source-row"><span>帳號服務</span>${badge('模擬登入','warn')}</div><div class="source-row"><span>資料存取</span>${badge(auth.user.demo?'記憶體':'瀏覽器本機')}</div><div class="source-row"><span>AI 分析</span>${badge('模擬服務','warn')}</div><p>eeclass、Gmail、Google 日曆、背景提醒與真實搬檔尚未串接。</p><p class="small">本機保存不能代替 Firebase 資料隔離，也不支援跨裝置同步。請勿在此輸入私人公告或帳密。</p><p class="small">軟刪除會隱藏資料，但不永久抹除；此階段不提供帳號刪除服務。</p>${btn('登出目前模擬帳號','logout')}</section></div><section class="card"><div class="card-heading"><h2>郵件篩選規則</h2>${btn('新增規則','new','data-kind="emailRules"')}</div><p class="small">同規則內 AND、規則間 OR；主旨關鍵字任一符合即可。網域完全匹配。</p>${ruleRows('emailRules')}</section><section class="card"><div class="card-heading"><h2>檔案分類規則</h2>${btn('新增規則','new','data-kind="fileRules"')}</div><p class="small">只使用目前學期未封存課程的啟用規則；多課命中需手動選擇。</p>${ruleRows('fileRules')}</section>`;}
 function ruleRows(kind){return db[kind].map(r=>`<div class="setting-row"><div><strong>${kind==='fileRules'?esc(courseName(r.courseId)):esc(r.sender||r.domain||'主旨條件')}</strong><p>${esc((r.keywords||r.subjectKeywords).join('、')||'未設主旨關鍵字')}${r.domain&&r.sender?' · '+esc(r.domain):''}</p><small>${esc(r.id)}</small></div>${badge(r.enabled?'啟用':'停用',r.enabled?'success':'quiet')}<div>${btn('編輯','edit',`data-kind="${kind}" data-id="${r.id}"`,'text-button')}${btn(r.enabled?'停用':'啟用','toggle-rule',`data-kind="${kind}" data-id="${r.id}"`,'text-button')}</div></div>`).join('')||empty('尚無規則','新增規則後，可至示範頁測試結果。');}
-function render(){const chosenSize=db?.preferences?.fontSizePercent;const fontSize=[90,100,110,125,140].includes(chosenSize)&&auth.user?chosenSize:100;document.documentElement.style.fontSize=(fontSize*0.16)+'px';if(db){taskPage=Math.max(0,Math.min(taskPage,Math.floor(Math.max(0,allItems().length-1)/50)));messagePage=Math.max(0,Math.min(messagePage,Math.floor(Math.max(0,db.messages.length-1)/50)));}if(!auth.user){login();return;}if(!db){shell(error?'':'<div class="empty" role="status">正在載入模擬資料…</div>');return;}const views={dashboard,timetable,calendar,import:importPage,messages,files,settings};shell(views[route]?views[route]():empty('找不到這個頁面','請從側欄選擇功能。','<a href="#/dashboard" class="primary button">返回總覽</a>'));}
+function render(){const chosenSize=db?.preferences?.fontSizePercent;const fontSize=[90,100,110,125,140].includes(chosenSize)&&auth.user?chosenSize:100;document.documentElement.style.fontSize=(fontSize*0.16)+'px';if(db){taskPage=Math.max(0,Math.min(taskPage,Math.floor(Math.max(0,allItems().length-1)/50)));messagePage=Math.max(0,Math.min(messagePage,Math.floor(Math.max(0,db.messages.length-1)/50)));}if(!auth.user){login();return;}if(!db){shell(error?'':auth.user.demo?'<div class="empty" role="status">正在載入示範資料…</div>':'<div class="empty" role="status">正在同步雲端資料…</div>');return;}const views={dashboard,timetable,calendar,import:importPage,messages,files,settings};shell(views[route]?views[route]():empty('找不到這個頁面','請從側欄選擇功能。','<a href="#/dashboard" class="primary button">返回總覽</a>'));}
 let editing=null,returnFocus=null;
 function showEditor(kind,key){const old=db[kind].find(x=>x.id===key);if(old&&(old.status==='deleted'||old.deletedAt))return toast('此資料已刪除。');const defaults={semesters:{name:'',startDate:today(),endDate:today(),archived:false},courses:{semesterId:db.preferences.activeSemesterId,name:'',teacher:'',color:'#176b61',archived:false},classSessions:{semesterId:db.preferences.activeSemesterId,courseId:activeCourses()[0]?.id||'',weekday:1,startTime:'09:00',endTime:'10:00',room:'',notes:'',deletedAt:null},items:{semesterId:db.preferences.activeSemesterId,courseId:null,kind:'assignment',title:'',notes:'',date:null,dueTime:null,endTime:null,status:'open',completedAt:null,deletedAt:null,source:'manual',createdVia:'manual',sourceUrl:null,sourceMessageId:null,importId:null,evidenceText:''},messages:{semesterId:db.preferences.activeSemesterId,courseId:null,kind:'announcement',title:'',summary:'',publishedAt:null,readAt:null,deletedAt:null,source:'manual',createdVia:'manual',sourceUrl:null,importId:null},emailRules:{sender:null,domain:null,subjectKeywords:[],enabled:true},fileRules:{courseId:activeCourses()[0]?.id||'',keywords:[],enabled:true}};const v=clone(old||defaults[kind]);v.id??=id();editing={kind,record:v,revision:old?.revision};returnFocus=document.activeElement;const courseSelect=`<label class="field">課程<select name="courseId" ${kind==='classSessions'||kind==='fileRules'?'required':''}>${opts(db.courses.filter(c=>c.semesterId===(v.semesterId||db.preferences.activeSemesterId)&&!c.archived),v.courseId)}</select></label>`;let fields='';
  if(kind==='semesters')fields=field('學期名稱','name',v.name,'text','required maxlength="40"')+'<div class="form-grid">'+field('開始日期','startDate',v.startDate,'date','required')+field('結束日期','endDate',v.endDate,'date','required')+'</div>';
@@ -103,7 +144,7 @@ window.addEventListener('online',()=>{repo.offline=false;toast('連線已恢復�
 window.addEventListener('storage',e=>{if(auth.user&&e.key===repo.key(auth.user.uid))toast('資料已在另一分頁變更。保存時將檢查版本；可按更新重新載入。');});
 setInterval(()=>{if(auth.user&&db&&route==='dashboard'&&!$('#editor').open&&!busy)render();},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth.user&&db&&route==='dashboard'&&!$('#editor').open)render();});
-function login(){const loading=!auth.ready;app.innerHTML='<main class="login"><section class="login-story"><div class="brand"><span class="mark">B</span>Project B</div><div><span class="eyebrow">你的課業，從容有序</span><h1>讓學習的每一步，<br>都有清楚的安排。</h1><p>課表、期限、公告與檔案整理。<br>把零散資訊，收進一個專注的工作空間。</p><div class="login-preview"><span>個人課業資料</span><h3>使用 Google 帳號同步</h3><strong>安全登入</strong><div class="preview-line"></div><p>你在不同裝置確認保存的資料都會同步。</p></div></div><span class="subtle">國立中央大學 · 學習管理系統</span></section><section class="login-form"><div class="login-box"><span class="eyebrow">歡迎回到你的學習工作台</span><h2>從這裡開始</h2><p>使用 Google 帳號登入，已確認的個人資料會儲存在 Firestore。</p>'+(firebaseInitError?'<div class="notice" role="alert">'+esc(firebaseInitError)+'</div>':'')+btn(loading?'正在連線 Firebase…':firebaseRetryNeeded?'重新連線並登入':'使用 Google 帳號登入','google-login',loading?'disabled':'','primary full')+'<div class="divider">或先體驗</div>'+btn('以訪客示範模式探索','login','data-uid="demo"','text-button full')+'<p class="small">訪客只使用記憶體資料；重整後重設，不會讀取或寫入你的雲端資料。</p></div></section></main>';}
+function login(){const loading=!auth.ready;app.innerHTML='<main class="login"><section class="login-story"><div class="brand"><span class="mark">B</span>Project B</div><div><span class="eyebrow">你的課業，從容有序</span><h1>讓學習的每一步，<br>都有清楚的安排。</h1><p>課表、期限、公告與檔案整理。<br>把零散資訊，收進一個專注的工作空間。</p><div class="login-preview"><span>個人課業資料</span><h3>使用 Google 帳號同步</h3><strong>安全登入</strong><div class="preview-line"></div><p>你在不同裝置確認保存的資料都會同步。</p></div></div><span class="subtle">國立中央大學 · 學習管理系統</span></section><section class="login-form"><div class="login-box"><span class="eyebrow">歡迎回到你的學習工作台</span><h2>從這裡開始</h2><p>使用 Google 帳號登入，已確認的個人資料會儲存在 Firestore。</p>'+(firebaseInitError?'<div class="notice" role="alert">'+esc(firebaseInitError)+'</div>':'')+btn(loading?'正在連線 Firebase…':firebaseRetryNeeded?'重新連線 Firebase':'使用 Google 帳號登入','google-login',loading?'disabled':'','primary full')+'<div class="divider">或先體驗</div>'+btn('以訪客示範模式探索','login','data-uid="demo"','text-button full')+'<p class="small">訪客只使用記憶體資料；重整後重設，不會讀取或寫入你的雲端資料。</p></div></section></main>';}
 function shell(content){const isDemo=auth.user.demo,avatar=isDemo?'訪':esc((auth.user.name||'同').slice(0,1));app.innerHTML='<div class="layout '+(mobileOpen?'menu-open':'')+'"><aside class="sidebar"><a class="brand" href="#/dashboard"><span class="mark">B</span>Project B</a><div class="workspace-label">學習工作空間</div><nav aria-label="主要導覽">'+nav()+'</nav><div class="sidebar-bottom"><span class="avatar">'+avatar+'</span><div><strong>'+esc(auth.user.name)+'</strong><small>'+(isDemo?'訪客示範':'Google 帳號')+'</small></div>'+btn('登出','logout','','icon-button')+'</div></aside><div class="main-shell"><header class="topbar">'+btn('☰','menu','aria-label="切換選單" aria-expanded="'+mobileOpen+'"','icon-button mobile-menu')+'<div class="breadcrumb">學習工作台 <span>/</span> '+esc(names[route]||'頁面')+'</div><div class="topbar-right"><span class="sync">'+(error?'同步失敗':isDemo?'記憶體模式':lastSync?'Firestore 已同步':'連線中')+'</span>'+btn('更新','refresh','','text-button')+'<span class="avatar small-avatar">'+avatar+'</span></div></header><div class="mode-banner"><span>'+(isDemo?'訪客示範':'Google 登入 · Firestore 雲端同步')+'</span> '+(isDemo?'資料只在記憶體中，重整後重設。':'已保存的個人資料可在其他裝置登入後讀取；未確認草稿只留在目前頁面。')+'</div><main id="main" tabindex="-1">'+(error?'<div class="alert danger" role="alert">'+esc(error)+' '+btn('重試載入','refresh')+'</div>':'')+content+'</main><footer class="footer">Project B · 讓學習井然有序 <span>開發完成 12/11 · 成果發表 12/18</span></footer></div></div>';}
 const settingsView=settings;
 settings=()=>{let view=settingsView();if(!auth.user?.demo){view=view.replace('模擬登入','Google 登入').replace('瀏覽器本機','Firestore 雲端').replace('本機保存不能代替 Firebase 資料隔離，也不支援跨裝置同步。請勿在此輸入私人公告或帳密。','已確認保存的資料會同步至你的 Google 帳號；未確認草稿不會上傳。請勿貼入密碼或驗證碼。').replace('登出目前模擬帳號','登出 Google 帳號');}return view;};
@@ -113,7 +154,37 @@ const dashboardView=dashboard;
 dashboard=()=>{const view=dashboardView();return auth.user?.demo?view:view.replace('最後本機讀取：','最後同步：');};
 runChange=async function(fn){const generation=auth.generation;try{busy=true;await fn();if(auth.generation!==generation)return;await reload();toast('已保存至'+(auth.user.demo?'本次示範記憶體':'Firestore 雲端')+'。');}catch(e){handleError(e);}finally{busy=false;}};
 window.addEventListener('online',()=>{repo.offline=false;});
-document.addEventListener('click',async event=>{const button=event.target.closest('[data-action="google-login"]');if(!button)return;if(!firebaseClient){auth.ready=false;firebaseInitError='';render();await bootFirebase();if(!firebaseClient||auth.user&&!auth.user.demo)return;}auth.mode='firebase';if(auth.user?.demo)mockAuth.signOut();auth.user=null;auth.generation++;db=null;draft=null;importBuffer=null;error=null;render();try{await firebaseClient.signIn();}catch(exception){firebaseInitError=exception.message||'Google 登入失敗，請重試。';firebaseRetryNeeded=false;auth.ready=true;render();}});
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-action="google-login"]');
+  if(!button||googleLoginPending)return;
+  googleLoginPending=true;
+  try{
+    if(!firebaseClient){
+      auth.ready=false;
+      firebaseInitError='';
+      render();
+      await bootFirebase();
+      return;
+    }
+    auth.mode='firebase';
+    if(auth.user?.demo)mockAuth.signOut();
+    auth.user=null;
+    auth.generation++;
+    auth.ready=false;
+    db=null;
+    draft=null;
+    importBuffer=null;
+    error=null;
+    render();
+    await firebaseClient.signIn();
+  }catch(exception){
+    firebaseInitError=exception.message||'Google 登入失敗，請重試。';
+    firebaseRetryNeeded=false;
+  }finally{
+    googleLoginPending=false;
+    if(!auth.user){auth.ready=true;render();}
+  }
+});
 const studyAssistant=initializeAssistant({getContext:()=>({auth,database:db,repository:repo}),refresh:reload,notify:toast});
 const renderWithAssistant=render;
 const messagesWithGmail=messages;

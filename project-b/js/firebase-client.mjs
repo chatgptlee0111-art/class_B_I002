@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, reauthenticateWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, getRedirectResult, reauthenticateWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs';
 
@@ -314,14 +314,17 @@ export async function createFirebaseClient(config, onUser) {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const repository = new FirebaseRepository(auth, firestore);
-    onAuthStateChanged(auth, user => onUser(user ? {
+    const notifyUser = user => onUser(user ? {
       uid: user.uid,
       name: String(user.displayName || '同學').trim().slice(0, 80) || '同學',
       photoURL: user.photoURL || null,
       email: user.email || null,
       displayName: user.displayName || '同學',
       demo: false
-    } : null));
+    } : null);
+    onAuthStateChanged(auth, notifyUser);
+    const redirectResult = await getRedirectResult(auth);
+    if (redirectResult?.user) notifyUser(redirectResult.user);
     return {
       repository,
       async authorizeGmail() {
@@ -343,7 +346,8 @@ export async function createFirebaseClient(config, onUser) {
       },
       async signIn() {
         try {
-          await signInWithPopup(auth, provider);
+          const result = await signInWithPopup(auth, provider);
+          notifyUser(result.user);
         } catch (error) {
           if (error?.code === 'auth/popup-blocked') {
             await signInWithRedirect(auth, provider);
