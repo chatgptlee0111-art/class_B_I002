@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, reauthenticateWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs';
 
@@ -287,8 +287,8 @@ export class FirebaseRepository {
           createdAt: serverTimestamp(),
           messageId: draft.key,
           confirmedItemIds: rows.map(item => item.id),
-          aiUsed: false,
-          modelName: null
+          aiUsed: draft.aiUsed === true,
+          modelName: draft.aiUsed === true ? draft.modelName : null
         };
         transaction.set(receiptRef, receipt);
         return { ...receipt, id: draft.key, createdAt };
@@ -320,6 +320,23 @@ export async function createFirebaseClient(config, onUser) {
     } : null));
     return {
       repository,
+      async authorizeGmail() {
+        const user = auth.currentUser;
+        if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
+        const gmailProvider = new GoogleAuthProvider();
+        gmailProvider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+        gmailProvider.setCustomParameters({login_hint:user.email, prompt:'consent'});
+        try {
+          const result = await reauthenticateWithPopup(user, gmailProvider);
+          const credential = GoogleAuthProvider.credentialFromResult(result);
+          if (auth.currentUser?.uid !== user.uid || result.user.uid !== user.uid) throw Error('帳號已變更，請重新連線。');
+          if (!credential?.accessToken) throw Error('未取得 Gmail 授權，請重新連線並同意唯讀權限。');
+          return credential.accessToken;
+        } catch(error) {
+          if(error.code === 'auth/user-mismatch') throw Error('請選擇目前登入 Project B 的同一個 Google 帳號。');
+          throw mapError(error);
+        }
+      },
       async signIn() {
         try {
           await signInWithPopup(auth, provider);
