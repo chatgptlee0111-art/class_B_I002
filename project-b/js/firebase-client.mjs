@@ -237,7 +237,10 @@ export class FirebaseRepository {
     const user = this.context();
     try {
       const snapshot = await getDocFromServer(this.reference('imports', key, user.uid));
-      return snapshot.exists() ? { ...snapshot.data(), id: snapshot.id, createdAt: asIso(snapshot.data().createdAt) } : null;
+      if (!snapshot.exists()) return null;
+      const receipt = { ...snapshot.data(), id: snapshot.id, createdAt: asIso(snapshot.data().createdAt) };
+      const message = await getDocFromServer(this.reference('messages', receipt.messageId, user.uid));
+      return message.exists() && !message.data().deletedAt ? receipt : null;
     } catch (error) {
       throw mapError(error);
     }
@@ -284,7 +287,24 @@ export class FirebaseRepository {
     try {
       return await runTransaction(this.firestore, async transaction => {
         const existingReceipt = await transaction.get(receiptRef);
-        if (existingReceipt.exists()) return { ...existingReceipt.data(), id: existingReceipt.id, createdAt: asIso(existingReceipt.data().createdAt) };
+        if (existingReceipt.exists()) {
+          const existing = existingReceipt.data();
+          const existingMessage = await transaction.get(messageRef);
+          if (!existingMessage.exists()) fail('CONFLICT', '匯入記錄的郵件不存在，請重新整理後再試。');
+          const mail = existingMessage.data();
+          const linkedItems = await Promise.all((existing.confirmedItemIds || []).map(id => transaction.get(this.reference('items', id, user.uid))));
+          if (!mail.deletedAt) return { ...existing, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
+          transaction.update(messageRef, { deletedAt: null, revision: (mail.revision || 0) + 1, updatedAt: serverTimestamp() });
+          linkedItems.forEach((snapshot, index) => {
+            if (!snapshot.exists()) return;
+            const item = snapshot.data();
+            if (item.deletedAt || item.status === 'deleted') transaction.update(this.reference('items', existing.confirmedItemIds[index], user.uid), {
+              deletedAt: null, status: 'open', completedAt: null,
+              revision: (item.revision || 0) + 1, updatedAt: serverTimestamp()
+            });
+          });
+          return { ...existing, id: existingReceipt.id, createdAt: asIso(existing.createdAt) };
+        }
         const semesterSnapshot = await transaction.get(semesterRef);
         const courseSnapshot = courseRef ? await transaction.get(courseRef) : null;
         if (!semesterSnapshot.exists() || semesterSnapshot.data().archived) fail('CONFLICT', '學期已不存在或封存，請重新載入。');
