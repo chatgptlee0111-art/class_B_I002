@@ -3,7 +3,7 @@ import {MockAuth,MockRepository,MockAI} from './services.mjs?v=gmail-20261213';
 import {firebaseConfig} from './firebase-config.mjs?v=api-key-fix-20261211';
 import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs';
 import {initializeAssistant} from './assistant.mjs';
-import {initializeGmail} from './gmail.mjs?v=preview-fix-20261213';
+import {initializeGmail} from './gmail.mjs?v=semester-guidance-20261213';
 const mockAuth=new MockAuth(),mockRepo=new MockRepository(mockAuth,localStorage),auth={user:null,generation:0,ready:true,mode:'firebase'},ai=new MockAI();
 let repo=mockRepo,firebaseClient=null,firebaseInitError='',firebaseRetryNeeded=false,firebaseBootPromise=null,firebaseBootGeneration=0;
 auth.signIn=uid=>{if(uid!=='demo')return;auth.mode='demo';mockAuth.signIn('demo');auth.user=mockAuth.user;auth.generation++;auth.ready=true;firebaseClient?.signOut().catch(handleError);};auth.signOut=()=>{const wasDemo=auth.mode==='demo';auth.mode='firebase';auth.user=null;auth.generation++;if(wasDemo)mockAuth.signOut();firebaseClient?.signOut().catch(handleError);};
