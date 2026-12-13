@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {MockAuth,MockRepository,extractMock} from '../js/services.mjs';
 import {validate,sourceKey,reminder,visible,previewClassification,evaluateEmailRules,validDate,url} from '../js/domain.mjs';
 import {seed,mailSamples,fileSamples,existingFiles} from '../js/fixtures.mjs';
@@ -45,3 +46,4 @@ test('T19 不合法檔名及 Windows 不分大小寫衝突',()=>{const db=seed()
 test('T20 規則修改、停用與設定版本衝突',async()=>{const {repo}=setup();await repo.load();await repo.action('fileRules','f1','toggle',1);assert.equal(previewClassification(repo.read(),fileSamples,existingFiles)[0].status,'待分類');await repo.preferences({activeSemesterId:'s1',remindersEnabled:false},1);await assert.rejects(()=>repo.preferences({activeSemesterId:'s1',remindersEnabled:true},1),{code:'CONFLICT'});});
 test('日期驗證、來源協定與內文視為資料',()=>{assert.equal(validDate('2026-02-30'),false);assert.equal(validDate('2028-02-29'),true);assert.throws(()=>url('javascript:alert(1)'));assert.throws(()=>url('data:text/html,test'));assert.equal(url('https://example.org/a'),'https://example.org/a');});
 test('防重正規化與帳號隔離',async()=>{assert.equal(await sourceKey('a','s','c',' Ａ\r\n文字 '),await sourceKey('a','s','c','A\n文字'));assert.notEqual(await sourceKey('a','s','c','x'),await sourceKey('b','s','c','x'));});
+test('移除舊示範檔名設定仍保留課程資料夾',async()=>{const app=await readFile(new URL('../js/app.mjs',import.meta.url),'utf8');assert.match(app,/function files\(\)\{const courses=\[\.\.\.db\.courses\]/);assert.doesNotMatch(app,/files=\(\)=>db\.preferences\.showDemoFiles/);assert.doesNotMatch(app,/虛構示範檔名已移除/);});
