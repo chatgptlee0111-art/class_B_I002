@@ -1,4 +1,4 @@
-import {GmailService} from './gmail-service.mjs';
+import {GmailService} from './gmail-service.mjs?v=fetch-fix-20261213';
 import {analyzeGmail} from './gmail-ai.mjs';
 import {evaluateEmailRules,visible} from './domain.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

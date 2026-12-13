@@ -36,7 +36,7 @@ export function htmlMailToText(html) {
 }
 export class GmailService {
   #token; #fetch;
-  constructor(token,fetcher=fetch){this.#token=token;this.#fetch=fetcher;}
+  constructor(token,fetcher=(...args)=>globalThis.fetch(...args)){this.#token=token;this.#fetch=fetcher;}
   disconnect(){this.#token=null;}
   async request(path,params={}) {
     if(!this.#token)throw new GmailError('EXPIRED','請先連線 Gmail。');

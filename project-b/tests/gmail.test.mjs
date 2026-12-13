@@ -6,6 +6,12 @@ import {MockAuth,MockRepository} from '../js/services.mjs';
 import {seed} from '../js/fixtures.mjs';
 import {sourceKey} from '../js/domain.mjs';
 const encoded=text=>Buffer.from(text).toString('base64url');
+test('Gmail default fetch preserves the browser global receiver',async()=>{
+  const original=globalThis.fetch;
+  let called=false;
+  globalThis.fetch=async function(url,options){assert.equal(this,globalThis);assert.equal(new URL(url).pathname,'/gmail/v1/users/me/profile');assert.equal(options.headers.Authorization,'Bearer synthetic-token');called=true;return {ok:true,json:async()=>({emailAddress:'test@example.org'})};};
+  try{assert.deepEqual(await new GmailService('synthetic-token').profile(),{emailAddress:'test@example.org'});assert.equal(called,true);}finally{globalThis.fetch=original;}
+});
 const raw='電子學作業請於2026/12/18 18:00繳交。';
 const result={message:{title:'電子學作業通知',summary:'請於12月18日繳交作業。',kind:'announcement'},items:[{title:'電子學作業',kind:'assignment',courseName:'電子學',date:'2026-12-18',dueTime:'18:00',evidenceText:raw}]};
 test('Gmail decodes UTF-8 base64url and excludes attachments and duplicate HTML alternative',()=>{
