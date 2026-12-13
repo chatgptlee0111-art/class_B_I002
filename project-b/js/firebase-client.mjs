@@ -266,7 +266,7 @@ export class FirebaseRepository {
         ...item, id: draft.key + '_' + String(item.index).padStart(2, '0'),
         semesterId: draft.semesterId, status: 'open', completedAt: null, deletedAt: null,
         source: 'manual', createdVia: 'manual', sourceUrl: draft.sourceUrl,
-        sourceMessageId: draft.key, importId: draft.key
+        sourceMessageId: draft.key, importId: draft.key, includeInCalendar: draft.includeInCalendar === true
       }, database);
     }).map(item => {
       delete item.selected;

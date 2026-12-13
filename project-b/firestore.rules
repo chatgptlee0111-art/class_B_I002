@@ -202,6 +202,7 @@ service cloud.firestore {
           && (data.sourceMessageId == null || (data.sourceMessageId is string && data.sourceMessageId.size() <= 64))
           && (data.importId == null || (data.importId is string && data.importId.size() == 64))
           && data.evidenceText is string && data.evidenceText.size() <= 160
+          && (!('includeInCalendar' in data) || data.includeInCalendar is bool)
           && sourceLinksValid(uid, docId, data.sourceMessageId, data.importId);
       }
 
@@ -215,7 +216,7 @@ service cloud.firestore {
           && request.resource.data.sourceMessageId == resource.data.sourceMessageId
           && request.resource.data.importId == resource.data.importId
           && request.resource.data.evidenceText == resource.data.evidenceText
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'sourceUrl', 'revision', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'sourceUrl', 'includeInCalendar', 'revision', 'updatedAt'])
           && validItem(uid, itemId, request.resource.data);
         allow delete: if false;
       }

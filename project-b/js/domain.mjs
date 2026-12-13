@@ -15,7 +15,7 @@ export function validate(kind,d,db){
  if(kind==='courses'){v.name=text(v.name,80,true);v.teacher=text(v.teacher,60);if(!/^#[0-9a-f]{6}$/i.test(v.color))fail('VALIDATION_ERROR','課程色碼無效。');}
  if(kind==='classSessions'){ref('courses','courseId');v.weekday=Number(v.weekday);if(!Number.isInteger(v.weekday)||v.weekday<1||v.weekday>7||!validTime(v.startTime)||!validTime(v.endTime)||v.endTime<=v.startTime)fail('VALIDATION_ERROR','請設定星期與有效時段，結束須晚於開始。');v.room=text(v.room,80);v.notes=text(v.notes,500);}
  if(['items','messages'].includes(kind)){ref('courses','courseId',true);v.title=text(v.title,120,true);v.sourceUrl=url(v.sourceUrl);}
- if(kind==='items'){
+ if(kind==='items'){v.includeInCalendar=v.includeInCalendar!==false;
   if(!['assignment','exam'].includes(v.kind))fail('VALIDATION_ERROR','事項類型不合法。');v.notes=text(v.notes,1000);v.evidenceText=text(v.evidenceText,160);
   v.date=v.date||null;v.dueTime=v.dueTime||null;v.endTime=v.endTime||null;
   if((v.date&&!validDate(v.date))||(v.dueTime&&!validTime(v.dueTime))||(v.endTime&&!validTime(v.endTime))||(!v.date&&(v.dueTime||v.endTime))||(v.endTime&&(v.kind!=='exam'||!v.dueTime||v.endTime<=v.dueTime)))fail('VALIDATION_ERROR','日期／時間無效，考試結束須晚於開始；時間必須有日期。');
