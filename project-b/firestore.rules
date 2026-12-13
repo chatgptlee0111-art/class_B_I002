@@ -174,7 +174,7 @@ service cloud.firestore {
 
       function validItem(uid, docId, data) {
         return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText'])
-          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText', 'includeInCalendar'])
           && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
           && courseMatches(uid, data.semesterId, data.courseId)
           && data.kind in ['assignment', 'exam']
