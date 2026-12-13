@@ -11,7 +11,7 @@ const timestampFields = {
 };
 const emptyDatabase = () => ({
   semesters: [], courses: [], classSessions: [], items: [], messages: [], imports: [], emailRules: [], fileRules: [],
-  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
+  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, fontSizePercent: 100, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
 });
 const asIso = value => value?.toDate ? value.toDate().toISOString() : value instanceof Date ? value.toISOString() : value;
 const pathFor = (uid, name, key) => name === 'preferences' ? ['users', uid, 'settings', 'preferences'] : name === 'profile' ? ['users', uid] : ['users', uid, name, key];
@@ -189,6 +189,8 @@ export class FirebaseRepository {
       const database = await this.load();
       if (database.preferences.revision !== expectedRevision) fail('CONFLICT', '設定已在其他裝置更新，請重新載入。');
       if (input.activeSemesterId && !database.semesters.some(item => item.id === input.activeSemesterId && !item.archived)) fail('VALIDATION_ERROR', '請選擇未封存學期。');
+      const fontSizePercent = input.fontSizePercent ?? database.preferences.fontSizePercent ?? 100;
+      if (![90, 100, 110, 125, 140].includes(fontSizePercent)) fail('VALIDATION_ERROR', '請選擇有效的字體大小。');
       const ref = this.reference('preferences', undefined, user.uid);
       return await runTransaction(this.firestore, async transaction => {
         const snapshot = await transaction.get(ref);
@@ -198,6 +200,7 @@ export class FirebaseRepository {
           ...(current || database.preferences),
           activeSemesterId: input.activeSemesterId || null,
           remindersEnabled: !!input.remindersEnabled,
+          fontSizePercent,
           reminderOffsetsMinutes: [1440, 120],
           summaryTime: '09:00',
           timezone: 'Asia/Taipei',
@@ -207,6 +210,7 @@ export class FirebaseRepository {
         transaction.set(ref, {
           activeSemesterId: record.activeSemesterId,
           remindersEnabled: record.remindersEnabled,
+          fontSizePercent: record.fontSizePercent,
           reminderOffsetsMinutes: record.reminderOffsetsMinutes,
           summaryTime: record.summaryTime,
           timezone: record.timezone,
