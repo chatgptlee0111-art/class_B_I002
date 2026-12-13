@@ -39,7 +39,7 @@ function bootFirebase(){
   },12000);
   const work=(async()=>{
     try{
-      const {createFirebaseClient}=await import('./firebase-client.mjs?v=demo-removal-20261213');
+      const {createFirebaseClient}=await import('./firebase-client.mjs?v=gmail-calendar-reimport-20261213');
       const client=await createFirebaseClient(firebaseConfig,user=>{
         if(attempt!==firebaseBootGeneration)return;
         if(!clientReady){hasPendingUser=true;pendingUser=user;return;}
