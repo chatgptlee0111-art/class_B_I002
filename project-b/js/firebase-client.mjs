@@ -177,11 +177,30 @@ export class FirebaseRepository {
       value.completedAt = value.status === 'completed' ? new Date().toISOString() : null;
     }
     if (action === 'delete') {
-      if (name === 'items') value.status = 'deleted';
+      if (name === 'items') { value.status = 'deleted'; value.googleCalendarSync = false; }
       value.deletedAt = new Date().toISOString();
     }
     if (action === 'read') value.readAt = value.readAt ? null : new Date().toISOString();
     return this.save(name, value, revision);
+  }
+
+  async clearDeletedGoogleCalendarEvent(key, expectedRevision) {
+    const user = this.context();
+    const ref = this.reference('items', key, user.uid);
+    try {
+      return await runTransaction(this.firestore, async transaction => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) fail('NOT_FOUND', '事項不存在。');
+        const current = modelFromSnapshot('items', snapshot);
+        if (current.status !== 'deleted' && !current.deletedAt) fail('VALIDATION_ERROR', '只能清除已刪除事項的日曆同步標記。');
+        if (current.revision !== expectedRevision) fail('CONFLICT', '資料已在其他裝置更新，請重新載入。');
+        const record = { ...current, googleCalendarEventId: null, revision: current.revision + 1, updatedAt: new Date().toISOString() };
+        transaction.set(ref, toFirestore('items', record, current));
+        return record;
+      });
+    } catch (error) {
+      throw mapError(error);
+    }
   }
 
   async preferences(input, expectedRevision) {
