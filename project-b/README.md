@@ -90,6 +90,11 @@ Google 日曆事件由 Google Calendar API 寫入，通知依 Google 日曆帳�
 
 ## 測試與發布
 
+測試前請使用下列空白檢核表，逐案記錄環境、實際結果、證據與阻礙；沒有操作證據的項目維持「未測試」，不可預勾通過。
+
+- [學生操作測試檢核表](./docs/學生操作測試檢核表.md)
+- [AI 技術檢核表](./docs/AI技術檢核表.md)
+
 執行 `node --check js/app.mjs`、`node --check js/firebase-client.mjs`、`node --check js/assistant.mjs` 及 `node --test tests/*.test.mjs`。
 
 Project B 網站發佈於 GitHub Pages 的 `project-b/` 子目錄，不影響 repository 根目錄舊網站。正式入口：[Project B](https://chatgptlee0111-art.github.io/class_B_I002/project-b/)。網站發布後須確認該提交的 Pages 部署與正式檔案；Firestore 規則另行部署。
