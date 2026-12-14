@@ -174,7 +174,7 @@ service cloud.firestore {
 
       function validItem(uid, docId, data) {
         return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText'])
-          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText', 'includeInCalendar'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'semesterId', 'courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'source', 'createdVia', 'sourceUrl', 'sourceMessageId', 'importId', 'evidenceText', 'includeInCalendar', 'googleCalendarSync', 'googleCalendarEventId', 'googleCalendarReminderMinutes', 'googleCalendarReminderMethod'])
           && hasCommon(data) && data.semesterId is string && semesterExists(uid, data.semesterId)
           && courseMatches(uid, data.semesterId, data.courseId)
           && data.kind in ['assignment', 'exam']
@@ -203,6 +203,10 @@ service cloud.firestore {
           && (data.importId == null || (data.importId is string && data.importId.size() == 64))
           && data.evidenceText is string && data.evidenceText.size() <= 160
           && (!('includeInCalendar' in data) || data.includeInCalendar is bool)
+          && (!('googleCalendarSync' in data) || data.googleCalendarSync is bool)
+          && (!('googleCalendarEventId' in data) || data.googleCalendarEventId == null || (data.googleCalendarEventId is string && data.googleCalendarEventId.size() >= 5 && data.googleCalendarEventId.size() <= 1024 && data.googleCalendarEventId.matches('^[0-9a-v]+$')))
+          && (!('googleCalendarReminderMinutes' in data) || data.googleCalendarReminderMinutes == null || data.googleCalendarReminderMinutes in [0, 5, 10, 15, 30, 60, 120, 1440])
+          && (!('googleCalendarReminderMethod' in data) || data.googleCalendarReminderMethod in ['popup', 'email'])
           && sourceLinksValid(uid, docId, data.sourceMessageId, data.importId);
       }
 
@@ -216,7 +220,7 @@ service cloud.firestore {
           && request.resource.data.sourceMessageId == resource.data.sourceMessageId
           && request.resource.data.importId == resource.data.importId
           && request.resource.data.evidenceText == resource.data.evidenceText
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'sourceUrl', 'includeInCalendar', 'revision', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courseId', 'kind', 'title', 'notes', 'date', 'dueTime', 'endTime', 'dueAt', 'endAt', 'allDay', 'timezone', 'status', 'completedAt', 'deletedAt', 'sourceUrl', 'includeInCalendar', 'googleCalendarSync', 'googleCalendarEventId', 'googleCalendarReminderMinutes', 'googleCalendarReminderMethod', 'revision', 'updatedAt'])
           && validItem(uid, itemId, request.resource.data);
         allow delete: if false;
       }
@@ -298,13 +302,16 @@ service cloud.firestore {
 
       function validPreferences(uid, data) {
         return data.keys().hasAll(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
-          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
+          && data.keys().hasOnly(['schemaVersion', 'revision', 'createdAt', 'updatedAt', 'activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'googleCalendarSyncEnabled', 'googleCalendarReminderMinutes', 'googleCalendarReminderMethod', 'reminderOffsetsMinutes', 'summaryTime', 'timezone'])
           && hasCommon(data)
           && (data.activeSemesterId == null || (data.activeSemesterId is string && semesterExists(uid, data.activeSemesterId)))
           && data.remindersEnabled is bool
           && (!('fontSizePercent' in data) || data.fontSizePercent in [90, 100, 110, 125, 140])
           && (!('showDemoMail' in data) || data.showDemoMail is bool)
           && (!('showDemoFiles' in data) || data.showDemoFiles is bool)
+          && (!('googleCalendarSyncEnabled' in data) || data.googleCalendarSyncEnabled is bool)
+          && (!('googleCalendarReminderMinutes' in data) || data.googleCalendarReminderMinutes in [0, 5, 10, 15, 30, 60, 120, 1440])
+          && (!('googleCalendarReminderMethod' in data) || data.googleCalendarReminderMethod in ['popup', 'email'])
           && data.reminderOffsetsMinutes == [1440, 120]
           && data.summaryTime == '09:00' && data.timezone == 'Asia/Taipei';
       }
@@ -315,7 +322,7 @@ service cloud.firestore {
         allow create: if owner(uid) && settingId == 'preferences' && isCreate(request.resource.data)
           && validPreferences(uid, request.resource.data);
         allow update: if owner(uid) && settingId == 'preferences' && isUpdate(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'reminderOffsetsMinutes', 'summaryTime', 'timezone', 'revision', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSemesterId', 'remindersEnabled', 'fontSizePercent', 'showDemoMail', 'showDemoFiles', 'googleCalendarSyncEnabled', 'googleCalendarReminderMinutes', 'googleCalendarReminderMethod', 'reminderOffsetsMinutes', 'summaryTime', 'timezone', 'revision', 'updatedAt'])
           && validPreferences(uid, request.resource.data);
         allow delete: if false;
       }

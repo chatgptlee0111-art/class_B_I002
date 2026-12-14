@@ -10,7 +10,7 @@
 - 前端雲端讀寫程式已接入；使用者已在 Firebase Console 啟用 Google Provider、建立 Firestore 並回報 Rules 已發布。Authorized domains、實際 Google 登入、雲端讀寫及跨裝置同步尚未驗收。不啟用離線持久化或背景排隊。離線時保留表單並提示重試；其他裝置登入後按「更新」重新讀取。
 - 未確認公告原文與 AI 草稿只留在目前頁面的記憶體。訪客示範使用獨立記憶體資料，重整後重設。
 - 原本模擬帳號的 localStorage 資料不會自動搬到 Firestore。首次使用 Google 帳號會看到雲端空白資料，可自行新增學期及課程。
-- 本階段仍未串接 eeclass、Gemini、Gmail、Google 日曆、推播或實際檔案搬移。
+- eeclass 與網頁關閉時的提醒尚未串接；已新增 Gmail 匯入事項與 Google 日曆同步、提醒設定。Google 日曆首次授權前需依下方步驟啟用 Calendar API 及 OAuth 範圍。
 
 ## 本機啟動
 
@@ -23,6 +23,8 @@ Google 登入本機測試需 Firebase Authentication 已啟用 Google Provider�
 Firebase Security Rules 設定在 `firestore.rules`，CLI 設定在 `firebase.json`。程式指向 `porjectb` 專案的預設 Firestore database。使用者已確認 Google Provider 啟用、資料庫建立及 Rules 發布；edition、位置與 Authorized domains 尚未核實，實際登入及讀寫仍待驗收。
 
 部署規則與 GitHub Pages 網站發布是分開操作；部署規則會替換 Firebase 專案目前的規則。此檔保留舊 `/planners/{uid}` 規則，部署前仍需先在 Emulator 驗證。
+
+Google 日曆功能新增了事項同步欄位與提醒偏好欄位。這些規則目前只在本機來源檔；正式啟用前須確認 Firebase Console 選取 `porjectb`、比對目前線上規則並在 Firestore Emulator 驗證，再部署 `firestore.rules`。未發布新規則前，線上 Google 登入帳號無法保存這些新增欄位。
 
 ```sh
 firebase emulators:exec --project porjectb --only firestore "node --test tests/system.test.mjs"
@@ -43,6 +45,14 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 4. 公告頁貼入虛構文字或載入範例，使用模擬分析後逐筆核對，再確認保存。Firebase 只保存確認後的摘要和選取事項。
 5. 訊息頁管理公告摘要；郵件分頁上方使用六封固定虛構郵件，下方提供額外授權的 Gmail 唯讀連線與 Gemini 草稿。
 6. 分類頁使用八個固定虛構檔名；只預覽分類結果，不搬移或上傳真實檔案。
+
+### Google 日曆同步與提醒
+
+在「個人設定 → Google 日曆同步與提醒」連結 Google 帳號後，手動新增事項及 Gmail 整理候選可分別選擇同步到使用者的主要 Google 日曆；日期型事項會建立全天事件，含時間事項依截止／考試時間建立事件。可在設定選預設通知時間（不提醒、5、10、15、30、60、120 分鐘或 1 天）及通知方式，單一事項也可覆寫通知時間。已同步事項編輯、取消同步或刪除時會更新或移除對應 Google 事件。
+
+首次設定：在 Google Cloud 專案 `porjectb` 啟用 [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=porjectb)，並確認 OAuth 同意畫面含 `https://www.googleapis.com/auth/calendar.events.owned` 範圍及測試帳號。OAuth 審查或測試使用者限制由 Google Cloud 專案管理員處理。使用者需先登入 Project B，再至個人設定按「連結 Google 日曆」並同意權限；OAuth 權杖只留在目前分頁記憶體，重整後需重新連結。授權完成後待同步事項會補送。Google Calendar API 未啟用或 OAuth 未核准時，Project B 仍會保存事項並顯示未同步原因。
+
+Google 日曆事件由 Google Calendar API 寫入，通知依 Google 日曆帳戶、裝置及通知設定發送，因此網站不需保持開啟。Google 每個事件最多允許 5 個提醒覆寫；本介面每個同步事件只設定一個通知時間。請參閱 [事件提醒設定](https://developers.google.com/workspace/calendar/api/concepts/reminders) 與 [Calendar API 授權範圍](https://developers.google.com/workspace/calendar/api/auth)。
 
 ## 程式分工
 
@@ -70,7 +80,7 @@ Google 登入若回報 unauthorized-domain，請在 Firebase Console 的 Authent
 | `assistant.css`、`js/assistant.mjs` | AI 對話介面、確認草稿及操作流程 |
 | `js/assistant-domain.mjs` | 日期指令解析、目標比對及摘要資料 |
 | `js/assistant-service.mjs` | 獨立初始化 Firebase AI Logic、模型及錯誤處理 |
-| `js/firebase-client.mjs` | Firebase Google 登入及 Firestore repository |
+| `js/firebase-client.mjs` | Firebase Google 登入、Firestore repository 與 Google Calendar API |
 | `storage.rules` | Firebase Storage 檔案 UID 隔離與 20 MB 上限 |
 | `js/firebase-config.mjs` | 公開 Firebase Web App 設定與鎖定 SDK 版本 |
 | `js/services.mjs`、`js/fixtures.mjs` | 訪客示範用模擬服務與虛構資料 |

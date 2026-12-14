@@ -2,7 +2,7 @@ import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.
 import { getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence, signInWithPopup, signInWithRedirect, getRedirectResult, reauthenticateWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { getStorage, ref, listAll, getMetadata, uploadBytesResumable, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
-import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs';
+import { AppError, fail, clone, id, validate, sourceKey } from './domain.mjs?v=google-calendar-sync-20261214';
 
 const collectionNames = ['semesters', 'courses', 'classSessions', 'items', 'messages', 'imports', 'emailRules', 'fileRules'];
 const timestampFields = {
@@ -12,7 +12,7 @@ const timestampFields = {
 };
 const emptyDatabase = () => ({
   semesters: [], courses: [], classSessions: [], items: [], messages: [], imports: [], emailRules: [], fileRules: [],
-  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, fontSizePercent: 100, showDemoMail: true, showDemoFiles: true, reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
+  preferences: { id: 'preferences', schemaVersion: 1, revision: 0, activeSemesterId: null, remindersEnabled: true, fontSizePercent: 100, showDemoMail: true, showDemoFiles: true, googleCalendarSyncEnabled: false, googleCalendarReminderMinutes: 30, googleCalendarReminderMethod: 'popup', reminderOffsetsMinutes: [1440, 120], summaryTime: '09:00', timezone: 'Asia/Taipei' }
 });
 const asIso = value => value?.toDate ? value.toDate().toISOString() : value instanceof Date ? value.toISOString() : value;
 const pathFor = (uid, name, key) => name === 'preferences' ? ['users', uid, 'settings', 'preferences'] : name === 'profile' ? ['users', uid] : ['users', uid, name, key];
@@ -195,6 +195,10 @@ export class FirebaseRepository {
       const showDemoMail = input.showDemoMail ?? database.preferences.showDemoMail ?? true;
       const showDemoFiles = input.showDemoFiles ?? database.preferences.showDemoFiles ?? true;
       if (typeof showDemoMail !== 'boolean' || typeof showDemoFiles !== 'boolean') fail('VALIDATION_ERROR', '示範內容設定無效。');
+      const googleCalendarReminderMinutes = Number(input.googleCalendarReminderMinutes ?? database.preferences.googleCalendarReminderMinutes ?? 30);
+      if (![0, 5, 10, 15, 30, 60, 120, 1440].includes(googleCalendarReminderMinutes)) fail('VALIDATION_ERROR', '請選擇有效的 Google 日曆提醒時間。');
+      const googleCalendarReminderMethod = input.googleCalendarReminderMethod ?? database.preferences.googleCalendarReminderMethod ?? 'popup';
+      if (!['popup', 'email'].includes(googleCalendarReminderMethod)) fail('VALIDATION_ERROR', '請選擇有效的 Google 日曆提醒方式。');
       const ref = this.reference('preferences', undefined, user.uid);
       return await runTransaction(this.firestore, async transaction => {
         const snapshot = await transaction.get(ref);
@@ -207,6 +211,9 @@ export class FirebaseRepository {
           fontSizePercent,
           showDemoMail,
           showDemoFiles,
+          googleCalendarSyncEnabled: !!input.googleCalendarSyncEnabled,
+          googleCalendarReminderMinutes,
+          googleCalendarReminderMethod,
           reminderOffsetsMinutes: [1440, 120],
           summaryTime: '09:00',
           timezone: 'Asia/Taipei',
@@ -219,6 +226,9 @@ export class FirebaseRepository {
           fontSizePercent: record.fontSizePercent,
           showDemoMail: record.showDemoMail,
           showDemoFiles: record.showDemoFiles,
+          googleCalendarSyncEnabled: record.googleCalendarSyncEnabled,
+          googleCalendarReminderMinutes: record.googleCalendarReminderMinutes,
+          googleCalendarReminderMethod: record.googleCalendarReminderMethod,
           reminderOffsetsMinutes: record.reminderOffsetsMinutes,
           summaryTime: record.summaryTime,
           timezone: record.timezone,
@@ -352,6 +362,8 @@ export async function createFirebaseClient(config, onUser) {
     const auth = getAuth(app);
     const firestore = getFirestore(app);
     const storage = config.storageBucket ? getStorage(app) : null;
+    let calendarAccessToken = null;
+    let calendarTokenUid = null;
     await setPersistence(auth, browserLocalPersistence);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -426,6 +438,83 @@ export async function createFirebaseClient(config, onUser) {
           if(error.code === 'auth/user-mismatch') throw Error('請選擇目前登入 Project B 的同一個 Google 帳號。');
           throw mapError(error);
         }
+      },
+      get googleCalendarConnected() { return !!calendarAccessToken && calendarTokenUid === auth.currentUser?.uid; },
+      async authorizeGoogleCalendar() {
+        const user = auth.currentUser;
+        if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
+        const calendarProvider = new GoogleAuthProvider();
+        calendarProvider.addScope('https://www.googleapis.com/auth/calendar.events.owned');
+        calendarProvider.setCustomParameters({ login_hint: user.email, prompt: 'consent' });
+        try {
+          const result = await reauthenticateWithPopup(user, calendarProvider);
+          const credential = GoogleAuthProvider.credentialFromResult(result);
+          if (auth.currentUser?.uid !== user.uid || result.user.uid !== user.uid) throw Error('帳號已變更，請重新連線。');
+          if (!credential?.accessToken) throw Error('未取得 Google 日曆授權，請重新連線並同意權限。');
+          calendarAccessToken = credential.accessToken;
+          calendarTokenUid = user.uid;
+          return true;
+        } catch (error) {
+          if (error.code === 'auth/user-mismatch') throw Error('請選擇目前登入 Project B 的同一個 Google 帳號。');
+          throw mapError(error);
+        }
+      },
+      async syncGoogleCalendarItem(item, { courseName = '', reminderMinutes = 30, reminderMethod = 'popup' } = {}) {
+        const user = auth.currentUser;
+        if (!user || !calendarAccessToken || calendarTokenUid !== user.uid) throw new AppError('CALENDAR_AUTH_REQUIRED', '請先在個人設定連結 Google 日曆，再重新保存此事項。');
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${user.uid}:${item.id}`));
+        const eventId = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        let start, end;
+        if (item.date && item.dueTime) {
+          const offsetDateTime = `${item.date}T${item.dueTime}:00+08:00`;
+          const endInstant = new Date(Date.parse(offsetDateTime) + 30 * 60_000 + 8 * 60 * 60_000);
+          const pad = value => String(value).padStart(2, '0');
+          const endDateTime = item.endTime ? `${item.date}T${item.endTime}:00+08:00` : `${endInstant.getUTCFullYear()}-${pad(endInstant.getUTCMonth() + 1)}-${pad(endInstant.getUTCDate())}T${pad(endInstant.getUTCHours())}:${pad(endInstant.getUTCMinutes())}:00+08:00`;
+          start = { dateTime: offsetDateTime, timeZone: 'Asia/Taipei' };
+          end = { dateTime: endDateTime, timeZone: 'Asia/Taipei' };
+        } else if (item.date) {
+          const [year, month, day] = item.date.split('-').map(Number);
+          const next = new Date(Date.UTC(year, month - 1, day + 1));
+          start = { date: item.date };
+          end = { date: next.toISOString().slice(0, 10) };
+        } else {
+          throw new AppError('CALENDAR_DATE_REQUIRED', '未排程事項不能同步至 Google 日曆；請先設定日期。');
+        }
+        const minutes = reminderMinutes === null || reminderMinutes === undefined ? 30 : Number(reminderMinutes);
+        const body = {
+          id: eventId,
+          summary: item.title,
+          description: [courseName && `課程：${courseName}`, item.kind === 'exam' ? '類型：考試' : '類型：作業', item.notes, '由 Project B 同步'].filter(Boolean).join('\n'),
+          start, end,
+          reminders: { useDefault: false, overrides: minutes > 0 ? [{ method: reminderMethod === 'email' ? 'email' : 'popup', minutes }] : [] },
+          extendedProperties: { private: { projectBItemId: item.id, projectBUserId: user.uid } }
+        };
+        const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events/${eventId}`;
+        const request = async (target, method, payload) => {
+          const response = await fetch(target, { method, headers: { Authorization: `Bearer ${calendarAccessToken}`, 'Content-Type': 'application/json' }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
+          if (response.status === 401) { calendarAccessToken = null; calendarTokenUid = null; throw new AppError('CALENDAR_TOKEN_EXPIRED', 'Google 日曆授權已過期，請重新連結後再保存。'); }
+          if (!response.ok && response.status !== 404 && response.status !== 409) {
+            const detail = await response.json().catch(() => ({}));
+            if (detail.error?.message?.includes('disabled') || detail.error?.message?.includes('not been used')) throw new AppError('CALENDAR_API_DISABLED', 'porjectb 尚未啟用 Google Calendar API。');
+            throw new AppError('CALENDAR_API_ERROR', detail.error?.message || `Google 日曆同步失敗（HTTP ${response.status}）。`);
+          }
+          return response;
+        };
+        const { id: ignoredId, ...patchBody } = body;
+        let response = await request(url, 'PATCH', patchBody);
+        if (response.status === 404) {
+          response = await request('https://www.googleapis.com/calendar/v3/calendars/primary/events', 'POST', body);
+          if (response.status === 409) await request(url, 'PATCH', patchBody);
+        }
+        return eventId;
+      },
+      async removeGoogleCalendarItem(eventId) {
+        const user = auth.currentUser;
+        if (!user || !calendarAccessToken || calendarTokenUid !== user.uid) throw new AppError('CALENDAR_AUTH_REQUIRED', '請先在個人設定重新連結 Google 日曆。');
+        const response = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${calendarAccessToken}` } });
+        if (response.status === 404 || response.status === 410) return;
+        if (response.status === 401) { calendarAccessToken = null; calendarTokenUid = null; throw new AppError('CALENDAR_TOKEN_EXPIRED', 'Google 日曆授權已過期，請重新連結。'); }
+        if (!response.ok) throw new AppError('CALENDAR_API_ERROR', `Google 日曆刪除失敗（HTTP ${response.status}）。`);
       },
       async signIn() {
         try {
