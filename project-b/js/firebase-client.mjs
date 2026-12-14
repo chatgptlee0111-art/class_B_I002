@@ -482,7 +482,7 @@ export async function createFirebaseClient(config, onUser) {
         const user = auth.currentUser;
         if (!user || !calendarAccessToken || calendarTokenUid !== user.uid) throw new AppError('CALENDAR_AUTH_REQUIRED', '請先在個人設定連結 Google 日曆，再重新保存此事項。');
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${user.uid}:${item.id}`));
-        const eventId = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        const eventId = item.googleCalendarEventId || [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
         let start, end;
         if (item.date && item.dueTime) {
           const offsetDateTime = `${item.date}T${item.dueTime}:00+08:00`;
@@ -509,10 +509,10 @@ export async function createFirebaseClient(config, onUser) {
           extendedProperties: { private: { projectBItemId: item.id, projectBUserId: user.uid } }
         };
         const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events/${eventId}`;
-        const request = async (target, method, payload) => {
+        const request = async (target, method, payload, allowedStatuses = []) => {
           const response = await fetch(target, { method, headers: { Authorization: `Bearer ${calendarAccessToken}`, 'Content-Type': 'application/json' }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
           if (response.status === 401) { calendarAccessToken = null; calendarTokenUid = null; throw new AppError('CALENDAR_TOKEN_EXPIRED', 'Google 日曆授權已過期，請重新連結後再保存。'); }
-          if (!response.ok && response.status !== 404 && response.status !== 409) {
+          if (!response.ok && !allowedStatuses.includes(response.status)) {
             const detail = await response.json().catch(() => ({}));
             if (detail.error?.message?.includes('disabled') || detail.error?.message?.includes('not been used')) throw new AppError('CALENDAR_API_DISABLED', 'porjectb 尚未啟用 Google Calendar API。');
             throw new AppError('CALENDAR_API_ERROR', detail.error?.message || `Google 日曆同步失敗（HTTP ${response.status}）。`);
@@ -520,9 +520,9 @@ export async function createFirebaseClient(config, onUser) {
           return response;
         };
         const { id: ignoredId, ...patchBody } = body;
-        let response = await request(url, 'PATCH', patchBody);
+        let response = await request(url, 'PATCH', patchBody, [404]);
         if (response.status === 404) {
-          response = await request('https://www.googleapis.com/calendar/v3/calendars/primary/events', 'POST', body);
+          response = await request('https://www.googleapis.com/calendar/v3/calendars/primary/events', 'POST', body, [409]);
           if (response.status === 409) await request(url, 'PATCH', patchBody);
         }
         return eventId;
