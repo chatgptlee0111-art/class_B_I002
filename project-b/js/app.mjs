@@ -1,5 +1,5 @@
 import {id,today,visible,reminder,evaluateEmailRules,previewClassification,sourceKey,clone} from './domain.mjs?v=google-calendar-sync-20261214';
-import {MockAuth,MockRepository,MockAI} from './services.mjs?v=calendar-retry-fix-20261214';
+import {MockAuth,MockRepository,MockAI} from './services.mjs?v=calendar-restore-20261214';
 import {firebaseConfig} from './firebase-config.mjs?v=api-key-fix-20261211';
 import {mailSamples,fileSamples,existingFiles} from './fixtures.mjs?v=google-calendar-sync-20261214';
 import {initializeAssistant} from './assistant.mjs';
@@ -40,7 +40,7 @@ function bootFirebase(){
   },12000);
   const work=(async()=>{
     try{
-      const {createFirebaseClient}=await import('./firebase-client.mjs?v=calendar-retry-fix-20261214');
+      const {createFirebaseClient}=await import('./firebase-client.mjs?v=calendar-restore-20261214');
       const client=await createFirebaseClient(firebaseConfig,user=>{
         if(attempt!==firebaseBootGeneration)return;
         if(!clientReady){hasPendingUser=true;pendingUser=user;return;}

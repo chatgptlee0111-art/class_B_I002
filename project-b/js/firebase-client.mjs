@@ -502,6 +502,7 @@ export async function createFirebaseClient(config, onUser) {
         const minutes = reminderMinutes === null || reminderMinutes === undefined ? 30 : Number(reminderMinutes);
         const body = {
           id: eventId,
+          status: 'confirmed',
           summary: item.title,
           description: [courseName && `課程：${courseName}`, item.kind === 'exam' ? '類型：考試' : '類型：作業', item.notes, '由 Project B 同步'].filter(Boolean).join('\n'),
           start, end,

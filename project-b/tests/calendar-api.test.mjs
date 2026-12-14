@@ -13,6 +13,7 @@ function setup(statuses){
   return {client,calls};
 }
 const item={id:'test-item',title:'Test',date:'2026-12-18',dueTime:'15:00',kind:'exam'};
+test('Calendar explicitly restores cancelled events to confirmed',async()=>{const {client,calls}=setup([200]);await client.syncGoogleCalendarItem({...item,googleCalendarEventId:'cancelled123'});assert.equal(JSON.parse(calls[0].body).status,'confirmed');assert.match(calls[0].url,/cancelled123$/);});
 test('Calendar preserves stored event ID and updates reminder',async()=>{const {client,calls}=setup([200]);assert.equal(await client.syncGoogleCalendarItem({...item,googleCalendarEventId:'saved123'},{reminderMinutes:60}),'saved123');assert.match(calls[0].url,/saved123$/);assert.equal(JSON.parse(calls[0].body).reminders.overrides[0].minutes,60);});
 test('Calendar inserts when PATCH returns 404',async()=>{const {client,calls}=setup([404,200]);await client.syncGoogleCalendarItem(item);assert.deepEqual(calls.map(c=>c.method),['PATCH','POST']);});
 test('Calendar retries PATCH after insert conflict',async()=>{const {client,calls}=setup([404,409,200]);await client.syncGoogleCalendarItem(item);assert.deepEqual(calls.map(c=>c.method),['PATCH','POST','PATCH']);});
