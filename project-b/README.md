@@ -90,10 +90,12 @@ Google 日曆事件由 Google Calendar API 寫入，通知依 Google 日曆帳�
 
 ## 測試與發布
 
-測試前請使用下列空白檢核表，逐案記錄環境、實際結果、證據與阻礙；沒有操作證據的項目維持「未測試」，不可預勾通過。
+測試前請使用下列 CSV 檢核表。學生只填「學生操作測試檢核表」；狀態選「未測試／通過／失敗／不會操作／不適用」，正常操作填「通過」，異常填「失敗」並在問題備註說明；尚未執行或受阻時保留「未測試」。AI 技術檢核表由維護者更新；「靜態符合」不代表實際登入或雲端流程已通過。
 
-- [學生操作測試檢核表](./docs/學生操作測試檢核表.md)
-- [AI 技術檢核表](./docs/AI技術檢核表.md)
+請使用本人有權操作的測試帳號與虛構課程／郵件內容，不要把學號、私人郵件全文、密碼或授權權杖寫入檢核表。Gmail、Google 日曆和檔案上傳案例分別需要 Gmail API/OAuth、Calendar API/OAuth、Firebase Storage bucket 設定；未設定時記為未測試並在問題備註說明，不要勾通過。
+
+- [學生操作測試檢核表 CSV](./testing/學生操作測試檢核表.csv)
+- [AI 技術檢核表 CSV](./testing/AI技術檢核表.csv)
 
 執行 `node --check js/app.mjs`、`node --check js/firebase-client.mjs`、`node --check js/assistant.mjs` 及 `node --test tests/*.test.mjs`。
 
