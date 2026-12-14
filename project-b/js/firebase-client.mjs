@@ -383,6 +383,7 @@ export async function createFirebaseClient(config, onUser) {
     const storage = config.storageBucket ? getStorage(app) : null;
     let calendarAccessToken = null;
     let calendarTokenUid = null;
+    let calendarEventLink = null;
     await setPersistence(auth, browserLocalPersistence);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -459,6 +460,7 @@ export async function createFirebaseClient(config, onUser) {
         }
       },
       get googleCalendarConnected() { return !!calendarAccessToken && calendarTokenUid === auth.currentUser?.uid; },
+      get lastGoogleCalendarEventLink() { return calendarEventLink; },
       async authorizeGoogleCalendar() {
         const user = auth.currentUser;
         if (!user) throw new AppError('AUTH_REQUIRED', '請先使用 Google 帳號登入。');
@@ -526,6 +528,10 @@ export async function createFirebaseClient(config, onUser) {
           response = await request('https://www.googleapis.com/calendar/v3/calendars/primary/events', 'POST', body, [409]);
           if (response.status === 409) await request(url, 'PATCH', patchBody);
         }
+        const verified = await request(url, 'GET');
+        const event = await verified.json();
+        if (event.id !== eventId || event.status !== 'confirmed') throw new AppError('CALENDAR_VERIFY_FAILED', 'Google 日曆事件尚未確認成功，請重新同步。');
+        calendarEventLink = typeof event.htmlLink === 'string' && event.htmlLink.startsWith('https://www.google.com/calendar/event?') ? event.htmlLink : null;
         return eventId;
       },
       async removeGoogleCalendarItem(eventId) {
